@@ -1,0 +1,423 @@
+\documentclass[12pt,a4paper]{article}
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{longtable}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{float}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{times}
+\usepackage{parskip}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usepackage{float}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, backgrounds, fit}
+\usepackage[authoryear,round]{natbib}
+% Page setup
+\geometry{
+    left=2.5cm,
+    right=2.5cm,
+    top=2.5cm,
+    bottom=2.5cm
+}
+% Line spacing
+\onehalfspacing
+% Header and footer
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\thepage}
+\lhead{IRP Proposal}
+\renewcommand{\headrulewidth}{0.4pt}
+% Section formatting
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\itshape}{\thesubsubsection}{1em}{}
+% Hyperref setup
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    filecolor=magenta,
+    urlcolor=blue,
+    citecolor=blue
+}
+% Title page information
+\newcommand{\proposaltitle}{MARC (Multi-Agent Realignment and Correction): Runtime Detection and In Place Correction of Inter-Agent Misalignment in Multi-Agent LLM Pipelines}
+\newcommand{\authorname}{H M Viruna Vidaswin}
+\newcommand{\rgunumber}{RGU Number: 2331420}
+\newcommand{\iitnumber}{IIT Number: 20231903}
+% NOTE: confirm the actual submission date before final submission
+\newcommand{\submissiondate}{October 16th 2026}
+\begin{document}
+% Title Page
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    {\LARGE\bfseries Individual Research Project Proposal\par}
+    \vspace{2cm}
+    {\Large\bfseries \proposaltitle\par}
+    \vspace{2cm}
+    {\Large \authorname\par}
+    \vspace{0.5cm}
+    {\large \rgunumber\par}
+    \vspace{0.3cm}
+    {\large \iitnumber\par}
+    \vspace{2cm}
+    {\large \submissiondate\par}
+    \vfill
+\end{titlepage}
+% Abstract
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+Multi-agent systems (MAS) built from collaborating large language model (LLM) agents show failure rates between 41\% and 86.7\% across the seven open source frameworks analysed in the MAST study. A large share of these failures stem from inter-agent misalignments: agents contradicting each other, withholding critical context, or acting inconsistently with their own stated reasoning. Existing approaches either diagnose failures post mortem, target adversarial security threats, or require pipeline redesign. Among the systems reviewed here, none combines lightweight real time detection, MAST grounded failure mode specificity, and in place correction of MAST-defined coordination failures, evaluated on organic traces from MAST Data (Experiment~1) and in a live pipeline under controlled fault injection (Experiment~2). This project proposes MARC (Multi-Agent Realignment and Correction), a pluggable monitoring agent that intercepts inter-agent messages turn by turn to detect early symptoms of three MAST defined failure modes: Task Derailment (FM-2.3), Information Withholding (FM-2.4), and Reasoning Action Mismatch (FM-2.6), and injects targeted Correction Prompts to realign the failing agent without redesigning the pipeline. The research is evaluated through (1) a detection study on a filtered subset of the 1,642 trace MAST Data corpus using stratified cross validation and a human validated gold standard subsample with onset turn annotations, and (2) an exploratory proof of concept live pipeline experiment on freely available GPU hardware. Whether mode specific detection and prompt based correction actually outperform generic alternatives is treated as a question to be tested, and negative results will be reported.
+\newpage
+% Table of Contents
+\tableofcontents
+\newpage
+% Main Content
+\section{Introduction}
+\label{sec:introduction}
+
+\subsection{Background}
+LLM agents are increasingly deployed as collaborative multi-agent systems (MAS) in automated software engineering~\citep{mao_towards_2025}, research synthesis~\citep{annapureddy_prima_2026}, enterprise workflows~\citep{acharya_semantic_2026}, and scientific simulation~\citep{park_self-correcting_2026}. Because each agent's output becomes the next agent's input, the pipeline forms a tightly coupled chain. When one agent drifts from the task goal, reasons incorrectly, or omits critical context, the error can spread to agents downstream, a class of failure that single agent safety research does not address~\citep{vangalapat_trustworthy_2026,raza_trism_2025}.
+
+This pattern is familiar from complex technological systems. Perrow's Normal Accident Theory~\citep{perrow_normal_1984} argues that interactive complexity and tight coupling make accidents unavoidable, while High Reliability Organisations~\citep{roberts_new_1989,rochlin_reliable_1996} stress continuous monitoring, early anomaly detection, and rapid recovery. Although developed for industrial settings, these frameworks help explain why coordination failures in MAS cascade, and why lightweight real time monitoring may be a relevant response.
+
+\subsection{Problem Significance}
+\citet{cemri_why_2025} formalise the problem in the Multi-Agent System Failure Taxonomy (MAST), analysing 1,642 annotated traces across seven frameworks, including MetaGPT, ChatDev~\citep{qian_chatdev_2024}, and Magentic One~\citep{fourney_magentic-one_2024}. They report failure rates between 41\% and 86.7\% and identify 14 failure modes in three categories: system design (FC1), inter-agent misalignment (FC2), and task verification (FC3). FC2 accounts for 32.3\% of the annotated failures and comprises six sub modes. This project scopes detection to three: Task Derailment (FM-2.3, 7.4\%), Information Withholding (FM-2.4, 0.85\%), and Reasoning Action Mismatch (FM-2.6, 13.2\%), together 21.45\% of observed failures. Each mode is mapped to a distinct content level signal: semantic drift from the goal, loss of task relevant entities, and inconsistency between stated reasoning and action. The remaining three FC2 modes appear to depend more heavily on session state or cross turn tracking and are left as future work.
+
+MAST, however, is post mortem; it classifies failures after they occur. Later work adds automated failure attribution~\citep{zhang_which_2025,li_towards_2026,deshpande_trail_2025,liu_whowhen_2026,zhang_agentracer_2025} and predeployment diagnostics~\citep{al-masri_quantifying_2026,lin_before_2026}, but none of these detects and corrects failures during execution. Runtime monitors~\citep{he_sentinelagent_2025,venkatesh_caspian_2026} target adversarial threats such as prompt injection and collusion rather than organic coordination failures, while structural interventions such as SEMAP~\citep{mao_towards_2025} require redesigning the pipeline. Attribution also remains difficult: the best method on the Who\&When benchmark reaches only 14.2\% step level accuracy~\citep{zhang_which_2025}.
+
+\subsection{Knowledge Gap and Motivation}
+Among the systems reviewed in this proposal, none combines real time operation, organic failure targeting, active in place correction, MAST grounded detection, and pluggable deployment. Closely related runtime systems (MASC~\citep{shen_metacognitive_2026}, ResonAct~\citep{chintada_resonact_2026}) already satisfy several of these properties---runtime operation, correction, organic targeting, and pluggable deployment---so MARC's difference from these systems is narrow: it is the use of MAST-defined, mode-specific content-level detectors and correction prompts. The novelty claim is therefore deliberately limited: whether this mode-specificity improves precision over a generic LLM judge, and whether prompt-based correction helps rather than harms, are the empirical questions this project tests.
+
+\subsection{Summary}
+\begin{itemize}
+    \item \textbf{Problem:} Inter-agent misalignment is a major cause of failure in multi-agent LLM systems (32.3\% of annotated failures in MAST), and errors spread downstream before anyone notices.
+    \item \textbf{Current practice:} Failures are diagnosed after a run ends, caught by security monitors aimed at adversarial threats, or fixed by redesigning the pipeline.
+    \item \textbf{Gap:} Among the systems reviewed, none combines real time detection, MAST defined failure modes, and in place correction of organic coordination failures without changing the pipeline.
+    \item \textbf{This research:} Builds MARC, a three tier monitor for Task Derailment, Information Withholding, and Reasoning Action Mismatch. It is compared with a generic LLM judge, non LLM heuristics, and blind resampling, measuring precision, recall, F1, Detection Offset, task success, and Task Degradation Rate.
+\end{itemize}
+
+
+\section{Research Problem and Objectives}
+
+\subsection{Research Problem Statement}
+Multi-agent LLM systems fail in 41\% to 86.7\% of runs in the frameworks studied by \citet{cemri_why_2025}, and inter-agent misalignment accounts for 32.3\% of the annotated failures. Existing work either diagnoses these failures after a run has ended~\citep{cemri_why_2025,zhang_which_2025}, targets adversarial threats rather than organic coordination failures~\citep{he_sentinelagent_2025,venkatesh_caspian_2026}, or requires rebuilding the pipeline~\citep{mao_towards_2025}. The research problem is therefore: 
+
+How three organic, content level inter-agent failures (task derailment, information withholding, and reasoning action mismatch) can be detected and corrected during live execution without redesigning the pipeline.
+
+
+
+\subsection{Research Questions}
+\begin{itemize}
+    \item \textbf{RQ1 (Detection):} How accurately (precision, recall, F1) and how early (Detection Offset on a human annotated gold subset) can MARC detect FM-2.3, FM-2.4, and FM-2.6 in recorded MAST Data traces?
+    \item \textbf{RQ2 (Specificity):} To what extent do MARC's mode specific detectors achieve higher precision and a lower false positive rate than a single generic LLM judge using the same backbone model?
+    \item \textbf{RQ3 (Correction and Cost):} In a small scale, exploratory live pipeline, what is the observed effect of failure specific Correction Prompts on task success compared with unmonitored, self verification, and blind resampling baselines, and what Task Degradation Rate and per handoff latency do they introduce?
+\end{itemize}
+
+\subsection{Research Objectives}
+\begin{itemize}
+    \item \textbf{RO1:} To measure precision, recall, F1, and Detection Offset using stratified cross validation, validated against a human annotated gold subset. \hfill (RQ1)
+    \item \textbf{RO2:} To compare MARC with a same backbone generic LLM judge, non LLM heuristics, and tier ablations on precision and false positive rate. \hfill (RQ2)
+    \item \textbf{RO3:} To assess task success, Task Degradation Rate, and latency overhead against unmonitored, self verification, and blind resampling baselines in a small live experiment. \hfill (RQ3)
+\end{itemize}
+
+\section{Literature Review}
+\label{sec:literature}
+
+\subsection{Theoretical Background}
+
+The foundational MAST framework~\citep{cemri_why_2025} was developed through Grounded Theory analysis of 150 traces, with high human inter annotator agreement ($\kappa = 0.88$), and later scaled to the 1,642 trace MAST Data corpus using an LLM annotator validated against human experts. Because most MAST Data labels are therefore LLM generated, they are a silver standard whose noise limits any evaluation against them. Cemri et al.\ also report that inter-agent failures are not solved by stronger base models alone, as they arise largely from system design and coordination dynamics. Han et al.~\citep{han_llm_2026} identify task allocation, memory management, and layered context management as open challenges, and Hammond et al.~\citep{hammond_multi-agent_2025} place coordination failures within a broader taxonomy of multi-agent risks. Wang et al.~\citep{wang_agent_2026} argue that judging agents only by final answer correctness leaves a process level accountability gap, and Bisconti et al.~\citep{bisconti_beyond_2025} show, through their Emergent Systemic Risk Horizon framework, that system level instability can arise even when every agent is individually aligned. Liu et al.~\citep{liu_trustworthy_2024} survey LLM alignment evaluation, a single model baseline that these multi-agent perspectives extend.
+
+\subsection{Previous Studies}
+
+\subsubsection{Post Hoc Diagnosis and Attribution}
+Table~\ref{tab:previous} summarises the key previous studies. Post hoc diagnosis tools analyse failures only after a run ends: the best method on Who\&When reaches 14.2\% step level accuracy~\citep{zhang_which_2025}, and later benchmarks and tracers extend attribution without making it preventive~\citep{liu_whowhen_2026,zhang_agentracer_2025}.
+
+\subsubsection{Repair and Recovery Methods}
+Repair methods such as CausalFlow~\citep{bonagiri_causalflow_2026} and Sentry~\citep{ji_sentry_2026} improve recovery or diagnosis in single agent, tool using settings rather than for errors between agents. Closer to the present setting, AgentFixer~\citep{mulian_agentfixer_2026} validates multi-agent executions and even includes a reasoning action mismatch detector, but it operates post hoc on execution logs and recommends fixes to developers rather than intercepting and correcting the failing agent during live execution. Dubey~\citep{dubey_real-time_2026} reports recovering 45\% of detected failures, versus 16\% for a resampling control, by rolling back and rerunning the episode; this is a runtime recovery method, and its resampling control motivates the blind resampling baseline used here.
+
+\subsubsection{Runtime Monitoring in Multi-Agent Systems}
+Runtime monitors for multi-agent systems have different goals. TARV~\citep{patel_trust-aware_2026} computes trust scores, while LumiMAS~\citep{solomon_lumimas_2026} detects anomalies for observability. ResonAct~\citep{chintada_resonact_2026} injects remediation from operational metrics but reports false positive rates up to 72.97\%. MASC~\citep{shen_metacognitive_2026} corrects steps via an unsupervised embedding anomaly score that does not name the failure mode. An Inspector agent recovered up to 96.4\% of injected faults~\citep{huang_resilience_2025}, but these are simulated, not organic, so this is weak evidence for message level correction. Because LLMs struggle to self correct without external feedback~\citep{huang_large_2024}, MARC uses an external monitor and treats self verification as a baseline. Finally, local monitors cannot detect harm split across benign fragments~\citep{hu_when_2026}, an adversarial setting distinct from organic failures.
+
+\subsubsection{Design Time Protocols and Observability}
+Design time systems such as SEMAP~\citep{mao_towards_2025} reduce failures by up to 69.6\% but require building on a protocol layer, fault injection frameworks such as MAS-FIRE~\citep{jia_mas-fire_2026} evaluate reliability without correction, and training based optimisation such as Optima~\citep{chen_optima_2025} requires parameter updates. AgentOps surveys frame monitoring, anomaly detection, root cause analysis, and resolution as the operational lifecycle~\citep{wang_survey_2025}.
+
+
+\begin{singlespace}
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{p{2.4cm}p{4.0cm}p{3.9cm}p{3.8cm}}
+\caption{Summary of previous studies and their limitations relative to MARC}\label{tab:previous}\\
+\toprule
+\textbf{Study} & \textbf{Approach} & \textbf{Key Result} & \textbf{Limitation vs.\ MARC}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Study} & \textbf{Approach} & \textbf{Key Result} & \textbf{Limitation vs.\ MARC}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{4}{l}{\textbf{1. Post Hoc Diagnosis and Attribution}}\\
+\midrule
+\citet{zhang_which_2025} & Who\&When: attribution of responsible agent and step & 14.2\% step level accuracy (best method) & Post hoc; no intervention\\
+\citet{deshpande_trail_2025} & TRAIL: trace debugging benchmark, 148 annotated traces & Best model scores 11\% & Post hoc benchmark\\
+\midrule
+\multicolumn{4}{l}{\textbf{2. Single Agent Repair and Recovery}}\\
+\midrule
+\citet{bonagiri_causalflow_2026} & CausalFlow: counterfactual step repair & Validated minimal repairs across benchmarks & Single agent; reexecutes later steps\\
+\citet{ji_sentry_2026} & Sentry: external layer with retrieved recovery lessons & Beats the strongest runtime baseline by 37\% on average & Single agent tool use; not MAST modes\\
+\midrule
+\multicolumn{4}{l}{\textbf{3. Runtime Monitoring in Multi-Agent Systems}}\\
+\midrule
+\citet{patel_trust-aware_2026} & TARV: middleware scoring four trust dimensions & High precision trust violation detection; fewer cascading failures & Trust scores; not tied to MAST modes\\
+\citet{chintada_resonact_2026} & ResonAct: external control plane using operational metrics & Up to +10.00\,pp completion; false positive rate up to 72.97\% & Operational signals, not content level MAST modes\\
+\citet{shen_metacognitive_2026} & MASC: unsupervised step anomaly scoring plus correction agent & Up to 7.8\% ROC AUC gain on Who\&When & Anomaly score does not name the failure\\
+\citet{dubey_real-time_2026} & Rollback and rerun of the episode after detected failure & 45\% of detected failures recovered vs.\ 16\% for a resampling control & Rolls back and reruns rather than correcting in place\\
+\midrule
+\multicolumn{4}{l}{\textbf{4. Design Time Protocols and Observability}}\\
+\midrule
+\citet{mao_towards_2025} & SEMAP: protocol layer contracts on Google A2A & Up to 69.6\% fewer failures & Requires building on the protocol\\
+\citet{zheng_agentsight_2025} & AgentSight: eBPF boundary tracing & Under 3\% overhead & Observability only\\
+\end{longtable}
+\end{singlespace}
+
+\subsection{Research Gaps}
+
+Table~\ref{tab:related} compares the closest systems on five dimensions: runtime operation, active correction, organic failure targeting, use of MAST defined failure modes as detection targets or evaluation basis, and pluggable deployment. Three patterns stand out. Post hoc work (MAST~\citep{cemri_why_2025} and attribution methods~\citep{zhang_which_2025,liu_whowhen_2026,zhang_agentracer_2025}) and design time protocols (SEMAP~\citep{mao_towards_2025}) cannot correct a live pipeline. Several runtime monitors are built around security threat models (SentinelAgent~\citep{he_sentinelagent_2025}, CASPIAN~\citep{venkatesh_caspian_2026}, TrinityGuard~\citep{wang_trinityguard_2026}, and the Sentinel Agents architecture~\citep{gosmar_sentinel_2025}), and CASPIAN detects without correcting. The closest systems, MASC~\citep{shen_metacognitive_2026} and ResonAct~\citep{chintada_resonact_2026}, operate at runtime, correct, target organic failures, and attach without modifying agents, but they detect through an unsupervised anomaly score and operational metrics respectively, rather than through MAST defined content level failure modes. AgentFixer~\citep{mulian_agentfixer_2026} includes a reasoning action mismatch detector, which overlaps with FM-2.6, but it is post hoc and does not correct during execution.
+
+Among the systems reviewed, none combines all five properties~\citep{wang_survey_2025,zhang_when_2026}. The gap this project addresses is therefore failure mode specific detection
+and correction grounded in MAST, built on an otherwise pluggable runtime design.
+
+\begin{table}[H]
+\centering
+\caption{Comparison of the proposed approach with closest related work}
+\label{tab:related}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{System} & \textbf{Runtime} & \textbf{Corrects} & \textbf{Organic} & \textbf{MAST based} & \textbf{Pluggable} \\
+\midrule
+MAST~\citep{cemri_why_2025}                 & $\times$ & $\times$ & $\checkmark$ & $\checkmark$ & -- \\
+SEMAP~\citep{mao_towards_2025}              & $\times$ & $\times$ & $\checkmark$ & $\checkmark$ & $\times$ \\
+Barbi~\citep{barbi_preventing_2025}         & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\times$ & $\circ$ \\
+SentinelAgent~\citep{he_sentinelagent_2025} & $\checkmark$ & $\checkmark$ & $\circ$ & $\times$ & $\checkmark$ \\
+SCF~\citep{acharya_semantic_2026}           & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\times$ & $\circ$ \\
+CASPIAN~\citep{venkatesh_caspian_2026}      & $\checkmark$ & $\times$ & $\times$ & $\times$ & $\circ$ \\
+TARV~\citep{patel_trust-aware_2026}         & $\checkmark$ & $\circ$ & $\checkmark$ & $\times$ & $\checkmark$ \\
+AgentFixer~\citep{mulian_agentfixer_2026}   & $\times$ & $\circ$ & $\checkmark$ & $\circ$ & $\checkmark$ \\
+Dubey~\citep{dubey_real-time_2026}          & $\checkmark$ & $\checkmark$ & $\circ$ & $\times$ & $\circ$ \\
+MASC~\citep{shen_metacognitive_2026}        & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\times$ & $\checkmark$ \\
+ResonAct~\citep{chintada_resonact_2026}     & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\times$ & $\checkmark$ \\
+\textbf{MARC (proposed)}                    & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3em}
+{\footnotesize $\checkmark$ = yes; $\circ$ = partial or not stated in the source; $\times$ = no; -- = not applicable. ``MAST based'' means MAST defined failure modes are the detection target or evaluation basis}
+\end{table}
+
+\subsection{Summary}
+
+The literature shows that inter-agent misalignment is a substantial, well characterised cause of MAS failure (32.3\% of annotated failures in MAST); that diagnosing failures after the fact cannot rescue a live run; and that existing runtime monitors with correction detect through generic anomaly scores or operational metrics, or target adversarial threats, rather than MAST defined failure modes. MARC addresses this by detecting three organic failure modes at the content level and correcting them in place, while testing rather than assuming that this specificity and prompt level correction help.
+
+\section{Theoretical Framework}
+\label{sec:framework}
+
+\subsection{System Model}
+The project models a multi-agent system (MAS) as a pool of specialised agents $\mathcal{P} = \{a_1, \ldots, a_k\}$. An execution trace $\tau = (m_1, \ldots, m_T)$ is a time ordered sequence of messages, and a speaker function $\phi(t) \in \mathcal{P}$ identifies the agent active at turn $t$. Separating the turn index from agent identity allows agents to speak repeatedly, as in cyclic frameworks. The active agent produces message $m_t$ from the preceding history $H_t$ and the initial task goal $s_0$:
+\begin{equation}
+m_t = a_{\phi(t)}(H_t, s_0)
+\end{equation}
+The pipeline succeeds if the terminal message $m_T$ satisfies the task specification $\mathcal{T}$.
+
+\subsection{Coordination Decay and Target Failure Modes}
+Within this model, coordination decay is a gradual divergence from correct inter-agent behaviour that, if uncorrected, leads to task failure. It is distinct from adversarial attacks and from single agent hallucination. The framework targets three MAST defined organic modes: \textbf{Task Derailment (FM-2.3)}, where $m_t$ is semantically inconsistent with $s_0$ despite the agent having access to it; \textbf{Information Withholding (FM-2.4)}, where an agent omits input information that a downstream agent needs; and \textbf{Reasoning Action Mismatch (FM-2.6)}, where an agent's stated reasoning and its produced action are logically inconsistent. Task goal consistency, the basis of the FM-2.3 detector, relates to work on verifying task utility against goal derived criteria~\citep{arabzadeh_assessing_2024}.
+
+\subsection{Detection and Correction Tasks}
+Two tasks follow. \textbf{Detection}: at each turn $t$, decide whether $m_t$ shows symptoms of FM-2.3, FM-2.4, or FM-2.6 before it reaches the next agent. \textbf{Correction}: if a failure is detected, construct a Correction Prompt $p_t$ for agent $a_{\phi(t)}$ so that the regenerated message $m'_t$ lowers the probability of downstream task failure, following conditional correction designs~\citep{park_playercoach_2025}. Framing the problem as detect then correct, rather than detect then alert, separates this work from alert only monitors reviewed in Section~\ref{sec:literature}.
+
+\section{Research Methodology}
+\label{sec:methodology}
+
+\subsection{Research Design}
+The project uses two experiments. Experiment 1 replays recorded MAST Data traces through MARC to answer RQ1 (detection accuracy and timing) and RQ2 (mode specific versus generic detection). Experiment 2 deploys MARC in a live pipeline to answer RQ3 (correction benefit and cost). As shown in Figure~\ref{fig:methodology}, each message passes through three gated tiers. \textbf{Tier 1} scores embedding similarity between the message and the task goal (all-MiniLM-L6-v2~\citep{reimers_sentence-bert_2019}) to flag Task Derailment. \textbf{Tier 2} checks whether task relevant entities in the input reappear in the output, as a proxy for Information Withholding. Both proxies have predictable false-positive modes. Tier 1 will flag legitimate subtask decomposition as derailment when an agent narrows its scope; Tier 2 will flag legitimate summarisation as information withholding when an agent compresses input. The detection study will report false positives broken down by cause (subtask narrowing, summarisation, paraphrase, legitimate omission) rather than only as an aggregate FPR, so the specific weakness of each detector is measurable. \textbf{Tier 3}, an LLM judge, handles Reasoning Action Mismatch and confirms earlier flags. It runs only when Tier 1 or Tier 2 deviates from baseline, or the turn contains explicit reasoning.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.6cm and 0.5cm,
+    font=\small,
+    >=Stealth,
+    % Styles
+    msg/.style={rectangle, rounded corners=3pt, draw=black!70, fill=blue!8,
+                minimum width=2.4cm, minimum height=0.75cm, align=center},
+    tier/.style={rectangle, rounded corners=3pt, draw=black!70, fill=orange!12,
+                 minimum width=3.4cm, minimum height=0.95cm, align=center},
+    judge/.style={rectangle, rounded corners=3pt, draw=black!70, fill=purple!12,
+                  minimum width=3.4cm, minimum height=0.95cm, align=center},
+    corr/.style={rectangle, rounded corners=3pt, draw=black!70, fill=green!12,
+                 minimum width=3.4cm, minimum height=0.95cm, align=center},
+    decision/.style={diamond, draw=black!70, fill=yellow!15, aspect=2.2,
+                     inner sep=1pt, align=center, minimum width=2.6cm},
+    pass/.style={rectangle, rounded corners=3pt, draw=black!70, fill=gray!10,
+                 minimum width=2.4cm, minimum height=0.75cm, align=center},
+    arrow/.style={->, thick, draw=black!75},
+    yes/.style={->, thick, draw=red!70},
+    no/.style={->, thick, draw=green!60!black},
+    label/.style={font=\scriptsize, inner sep=1pt}
+]
+
+% ---------- Input message ----------
+\node[msg] (input) {Message $m_t$\\from agent $a_{\phi(t)}$};
+
+% ---------- Tier 1 ----------
+\node[tier, below=of input] (t1)
+    {\textbf{Tier 1}\\Embedding similarity to goal $s_0$\\\textit{(Task Derailment)}};
+
+% ---------- Tier 2 ----------
+\node[tier, below=of t1] (t2)
+    {\textbf{Tier 2}\\Entity coverage input $\to$ output\\\textit{(Information Withholding)}};
+
+% ---------- Gate decision ----------
+\node[decision, below=of t2] (gate)
+    {Flag from Tier 1/2\\or explicit reasoning?};
+
+% ---------- Tier 3 ----------
+\node[judge, below=of gate] (t3)
+    {\textbf{Tier 3}\\LLM judge\\\textit{(Reasoning-Action Mismatch}\\and confirmation of flags)};
+
+% ---------- Failure decision ----------
+\node[decision, below=of t3] (fail)
+    {Failure confirmed?};
+
+% ---------- Correction ----------
+\node[corr, below=of fail] (corr)
+    {\textbf{Correction Prompt} $p_t$\\Agent $a_{\phi(t)}$ regenerates $m'_t$};
+
+% ---------- Pass-through (right side) ----------
+\node[pass, right=2.3cm of gate] (pass1) {Pass to next agent};
+\node[pass, right=2.3cm of fail] (pass2) {Pass to next agent};
+
+% ---------- Output ----------
+\node[msg, below=of corr] (output) {Corrected message $m'_t$\\continues pipeline};
+
+% ---------- Arrows ----------
+\draw[arrow] (input) -- (t1);
+\draw[arrow] (t1) -- (t2);
+\draw[arrow] (t2) -- (gate);
+
+\draw[arrow] (gate) -- node[label, right] {yes} (t3);
+\draw[no]  (gate) -- node[label, above] {no} (pass1);
+
+\draw[arrow] (t3) -- (fail);
+
+\draw[yes] (fail) -- node[label, right] {yes} (corr);
+\draw[no]  (fail) -- node[label, above] {no} (pass2);
+
+\draw[arrow] (corr) -- (output);
+
+% ---------- Feedback loop (correction back to agent) ----------
+\draw[arrow, dashed, draw=green!60!black]
+    (corr.east) -- ++(1.6,0) |- (input.east)
+    node[label, midway, right, align=left] {same agent,\\no rollback};
+
+% ---------- Background grouping ----------
+\begin{scope}[on background layer]
+    \node[fit=(t1)(t2)(gate)(t3)(fail)(corr),
+          draw=black!30, dashed, rounded corners=6pt,
+          inner sep=10pt, label={[font=\scriptsize\bfseries]above left:MARC monitor}]
+          (marc) {};
+\end{scope}
+
+\end{tikzpicture}
+\caption{The three-tier gated MARC pipeline. Each message $m_t$ is screened by Tier~1 (embedding similarity for Task Derailment) and Tier~2 (entity coverage for Information Withholding). Tier~3, an LLM judge, runs only when an earlier tier flags the message or the turn contains explicit reasoning, and handles Reasoning--Action Mismatch plus confirmation of earlier flags. Confirmed failures trigger a Correction Prompt $p_t$; the same agent regenerates $m'_t$ and the pipeline continues without rollback. Non-flagged messages pass directly to the next agent.}
+\label{fig:methodology}
+\end{figure}
+
+\subsection{Data Collection Methods}
+Experiment 1 uses MAST Data~\citep{cemri_why_2025}. After removing crash traces, 1,125 unique traces remain: 405 failure free and 720 with at least one target mode (24 with FM-2.4). Because FM-2.4 is rare, evaluation uses five fold stratified cross validation at trace level, with thresholds tuned on training folds only. Stratification preserves class ratios across folds but does not create additional positive examples, so with 24 FM-2.4 traces five-fold cross-validation yields approximately five positives per test fold. FM-2.4 results will therefore be reported with pooled cross-fold predictions and 95\% bootstrap confidence intervals rather than per-fold averages, and will be interpreted descriptively rather than as a headline quantitative result. If per-fold instability remains too severe, FM-2.4 will be reported as a case study rather than a precision/recall estimate.
+
+Because most labels are LLM generated, the author will reannotate a gold subset of 64 traces (24 FM-2.4, 20 FM-2.3, 20 FM-2.6) plus failure free traces, recording each failure's onset turn. Gold labels are used for evaluation only. A second annotator independently labels a substantial share of the gold subset---all 24 FM-2.4 traces and at least 50\% of the FM-2.3 and FM-2.6 traces---to report Cohen's $\kappa$ per mode rather than as a single aggregate. The proportion independently annotated and the resulting $\kappa$ values will be reported alongside the gold-subset results.
+
+Experiment 2 builds a 2--3 agent AutoGen pipeline~\citep{wu_autogen_2023} with a 4 bit quantised LLaMA-3-8B or Qwen-7B model on a free Kaggle T4 GPU. After a pilot checks baseline success, 20--30 math~\citep{li_gsm-plus_2024} and small programming tasks run under four conditions: no monitoring, self verification, blind resampling, and MARC active. Fault injection ensures that target failures occur in Experiment 2. The injected faults are a controlled approximation of the organic failures MAST documents: they imitate the surface form of FM-2.3, FM-2.4, and FM-2.6 but may not reproduce the full temporal dynamics of naturally emerging coordination decay. Experiment 2 is therefore explicitly a proof of concept on injected faults, not a test of organic failure detection; Experiment 1 on the MAST Data corpus carries the statistical weight for organic detection claims.
+
+\subsection{Data Analysis Techniques}
+Experiment 1 reports precision, recall, F1, false positive rate, and alerts per 100 turns, with 95\% bootstrap confidence intervals. Trace level results against silver labels are kept separate from turn level results on the gold subset. Detection Offset is $\Delta t = t_{\text{onset}} - t_{\text{MARC}}$, where positive means early detection. Baselines are no monitoring, self verification~\citep{weng_large_2023}, a generic LLM critic with the same backbone as Tier 3, and non LLM heuristics such as loop detection. Ablations test each tier. The Tier 3 ablation specifically compares the gated configuration against an always-on configuration in which Tier 3 evaluates every turn, so that the recall lost to the gate---the ``recall ceiling''---is quantified rather than assumed to be negligible.
+
+Experiment 2 reports task success, recovery rate, Task Degradation Rate (tasks that failed only after correction), latency per handoff, and a Recovery vs Disruption Ratio (above 1 means net benefit), using paired tests on matched tasks.
+
+\subsection{Methodology Justification}
+Trace level cross validation gives more usable estimates than a single small split when positives are rare. LLM judges show position, verbosity, and self enhancement biases~\citep{zheng_judging_2023}, and MARC and the silver labels are both LLM based, so agreement with silver labels alone may only show two LLMs agreeing. The gold subset checks this. The generic critic baseline tests whether mode specific detectors are more precise than a broad one, and blind resampling separates the Correction Prompt's effect from resampling alone. Many failures of a small model are capability failures that coordination correction cannot fix, so Experiment 2 is exploratory and Experiment 1 carries the statistical weight.
+
+
+\section{Expected Contributions}
+\label{sec:contributions}
+
+This project is expected to make two main contributions.
+
+\textbf{Academic Contributions}
+\begin{itemize}
+    \item \textbf{Runtime extension of MAST.} It extends MAST from a post hoc diagnostic taxonomy to a runtime detect and correct objective for three organic failure modes, and tests whether mode specific, lightweight detectors outperform a single generic LLM critic.
+
+    \item \textbf{Onset annotated dataset.} MAST Data records which failure modes occur but not the turn at which each begins, so the author will annotate onset turns under a documented protocol, with a second annotator checking reliability on a subset. This lets researchers measure how early a monitor detects a failure. Together with the gold standard reannotation procedure for auditing LLM based monitors against LLM generated labels, these annotations can be reused by others, subject to the dataset's licence.
+
+    \item \textbf{Empirical evidence.} It reports detection accuracy, timing, recovery rate, and the cost of false positive corrections, whether positive or negative, which can inform the design of lightweight runtime safeguards for multi agent LLM systems.
+\end{itemize}
+
+\textbf{Practical Contributions}
+Practically, the project delivers a middleware design that attaches to an existing multi agent pipeline without modifying its agents, demonstrated on one framework, with reported measurements of its latency and false alarm cost. Unlike MASC and ResonAct, which also correct at runtime, MARC grounds detection and correction in specific MAST failure modes (Table~\ref{tab:related}). The findings are limited by the small live experiment and single framework implementation, and are intended as a foundation for larger studies.
+\section{Timeline}
+\label{sec:timeline}
+
+The project follows a 40 week schedule structured into seven phases. The literature phase is completed with this proposal, and the remaining phases are planned, concluding with final submission at the end of Week 40 (Table~\ref{tab:timeline}). Gold annotation runs in parallel with the data pipeline and the MARC build because it is a large, slow task, and must finish before the held out evaluation begins. Key tasks within the Experiment 1 phase are: (i) the held out evaluation with precision, recall, F1, false positive rate, alerts per 100 turns, and Detection Offset; (ii) tier ablations and comparison against the generic LLM critic and non LLM heuristics; and (iii) error analysis on missed detections. Key tasks within the Experiment 2 phase are: (i) building the live pipeline and fault injection; (ii) running the four conditions with repeats and labelling each intervention as justified, neutral, or harmful; and (iii) computing Task Degradation Rate, recovery rate, and latency overhead.
+
+\begin{singlespace}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{longtable}{|p{2.6cm}|p{2.6cm}|p{1.7cm}|p{1.8cm}|p{4.9cm}|}
+\caption{Project phases and milestone schedule}\label{tab:timeline}\\
+\hline
+\textbf{Phase} & \textbf{Focus Area} & \textbf{Weeks} & \textbf{Status} & \textbf{Key Deliverables} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Phase} & \textbf{Focus Area} & \textbf{Weeks} & \textbf{Status} & \textbf{Key Deliverables} \\
+\hline
+\endhead
+\hline
+\endfoot
+Literature and Scoping & Theory and Foundations & 1--6 & Complete & Literature review; research questions and gap analysis; project proposal \\
+\hline
+Corpus and Data Pipeline & Data Engineering & 4--10 & In progress & MAST Data filtered to the 1,125 trace corpus; validated trace parser; frozen stratified folds; onset annotation protocol; dataset licence check \\
+\hline
+Gold Annotation & Human Annotation & 7--20 & Planned & Onset annotated gold subset, labelled blind to MARC outputs; second annotator agreement \\
+\hline
+MARC Build & Implementation & 11--20 & Planned & Three tier MARC prototype; gating logic; baselines and heuristics; thresholds tuned on training folds; Experiment 2 pilot to check baseline success \\
+\hline
+Experiment 1 & Detection and Specificity & 21--26 & Planned & Held out evaluation; tier ablations; comparison with generic LLM critic and heuristics; error analysis \\
+\hline
+Experiment 2 & Correction and Cost & 27--34 & Planned & Live 2--3 agent pipeline; Correction Prompt Engine; fault injection; four condition runs with repeats; Task Degradation Rate, recovery rate, and latency results \\
+\hline
+Write-up & Evaluation and Report & 35--40 & Planned & Consolidated results; discussion and limitations; supervisor review and revisions; final report \\
+\hline
+\end{longtable}
+\end{singlespace}
+
+
+\newpage
+\renewcommand{\refname}{}
+\section{References}
+\bibliographystyle{agsm}
+\bibliography{references}
+\end{document}

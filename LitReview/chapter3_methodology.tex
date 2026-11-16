@@ -1,0 +1,1098 @@
+\documentclass[12pt,a4paper]{report}
+
+% ---------------- Packages ----------------
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, backgrounds, fit}
+\usepackage[most]{tcolorbox}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\usepackage[authoryear,round]{natbib}
+
+% ---------------- Page setup ----------------
+\geometry{left=2.5cm, right=2.5cm, top=2.5cm, bottom=2.5cm}
+\onehalfspacing
+
+% ---------------- Header / footer ----------------
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\thepage}
+\lhead{IRP Methodology}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \rhead{\thepage}
+  \lhead{IRP Methodology}
+  \renewcommand{\headrulewidth}{0.4pt}
+}
+
+% ---------------- Section formatting ----------------
+\titleformat{\chapter}[block]{\Large\bfseries}{\thechapter}{1em}{}
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\itshape}{\thesubsubsection}{1em}{}
+\titlespacing*{\chapter}{0pt}{-35pt}{10pt}
+
+% ---------------- Hyperref ----------------
+
+\definecolor{myurlcolor}{HTML}{004F5F}
+\definecolor{mycitecolor}{HTML}{004F5F}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=mycitecolor,
+    urlcolor=black
+}
+
+\AtBeginEnvironment{thebibliography}{
+    \hypersetup{urlcolor=black}
+}
+
+
+% ---------------- Title metadata ----------------
+\newcommand{\proposaltitle}{MARC (Multi-Agent Realignment and Correction): Runtime Detection and In Place Correction of Inter-Agent Misalignment in Multi-Agent LLM Pipelines}
+\newcommand{\authorname}{H M Viruna Vidaswin}
+\newcommand{\rgunumber}{RGU Number: 2331420}
+\newcommand{\iitnumber}{IIT Number: 20231903}
+\newcommand{\submissiondate}{October 16th 2026}
+
+\begin{document}
+
+% ============================================================
+% TITLE PAGE
+% ============================================================
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    {\LARGE\bfseries Methodology \par}
+    \vspace{2cm}
+    {\Large\bfseries \proposaltitle\par}
+    \vspace{2cm}
+    {\Large \authorname\par}
+    \vspace{0.5cm}
+    {\large \rgunumber\par}
+    \vspace{0.3cm}
+    {\large \iitnumber\par}
+    \vspace{2cm}
+    {\large \submissiondate\par}
+    \vfill
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ============================================================
+\chapter{Methodology}
+\label{chap:methodology}
+% ============================================================
+
+% ------------------------------------------------------------
+\section{Chapter Overview}
+\label{sec:method:overview}
+% ------------------------------------------------------------
+
+This chapter describes the methodology used to investigate whether a
+pluggable, three tier monitoring agent can detect and correct three
+specific inter-agent failure modes in multi-agent large language model
+(LLM) pipelines. The aim of the MARC (Multi-Agent Realignment and
+Correction) project is to build, evaluate, and critically assess such a
+system using the publicly available MAST~Data benchmark
+\citep{cemri_why_2025}.
+
+The chapter is structured as follows. Section~\ref{sec:method:philosophy}
+situates the study within an established research design framework.
+Section~\ref{sec:method:rq} restates the research questions, outlines
+the objectives, and maps each objective to the corresponding methodology
+sections. Sections~\ref{sec:method:data} and~\ref{sec:method:preproc}
+describe data collection, filtering, and pre processing protocols.
+Section~\ref{sec:method:approach} presents the proposed three tier
+architecture and high level pipeline diagram.
+Section~\ref{sec:method:setup} details the experimental setup, compute
+environments, baselines, and fault injection protocols.
+Section~\ref{sec:method:eval} defines all evaluation metrics and
+statistical analysis procedures. Section~\ref{sec:method:pm} covers
+project management, milestone schedules, and risk assessment.
+Section~\ref{sec:method:ethics} addresses ethical, legal, and
+professional considerations. Finally, Section~\ref{sec:method:summary}
+provides a brief chapter summary.
+
+% ------------------------------------------------------------
+\section{Research Methodology}
+\label{sec:method:philosophy}
+% ------------------------------------------------------------
+
+The methodology is framed using the Research Onion
+\citep{saunders2012research}, a structured model that progresses
+outward from philosophical stance to practical data collection
+techniques. Each layer is populated with the choices made for this
+project and justified in Table~\ref{tab:onion}.
+
+\begin{table}[H]
+\centering
+\caption{Research design choices mapped to the Research Onion layers.}
+\label{tab:onion}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabularx}{\linewidth}{%
+  >{\bfseries}p{3.6cm}
+  >{\raggedright\arraybackslash}p{3.6cm}
+  >{\raggedright\arraybackslash}X}
+\toprule
+Layer & Choice & Justification \\
+\midrule
+Research Philosophy &
+  Positivism &
+  MARC's performance will be measured through objective, quantifiable metrics
+  (Precision, Recall, F1, Detection Offset $\Delta t$). Positivism is
+  appropriate when the researcher acts as an independent observer and
+  seeks reproducible, empirically verifiable findings. \\
+
+Research Approach &
+  Deductive &
+  The study tests an a priori hypothesis: mode specific detectors
+  will outperform a generic LLM judge on precision and false positive
+  rate. The system is designed first; data are then collected to confirm
+  or disconfirm the hypothesis. \\
+
+Research Strategy &
+  Controlled Experiment &
+  Two controlled experiments will be conducted: (1)~a static dataset
+  evaluation on the MAST~Data corpus, and (2)~a small live pipeline
+  experiment with fault injection. This allows empirical comparative
+  evaluation of MARC's mode specific detectors and correction mechanisms
+  against defined baselines under controlled conditions. \\
+
+Methodological Choice &
+  Quantitative &
+  Performance is expressed numerically. No subjective qualitative
+  analysis of agent reasoning is attempted beyond what is encoded in
+  binary detection labels. \\
+
+Time Horizon &
+  Cross sectional &
+  All data originate from a single study period; no longitudinal tracking
+  of system behaviour over time is performed. \\
+
+Data Collection &
+  Secondary with Novel Annotation &
+  Detection evaluation uses an existing public benchmark (MAST~Data), so
+  no new traces are collected for Experiment~1. A small novel gold
+  standard (64 traces) will be annotated in house to add onset turn labels the
+  benchmark lacks.\\
+
+Data Analysis &
+  Statistical Metric Analysis &
+  Precision, Recall, F1, False Positive Rate, Detection Offset, and
+  Task Success Rate will be computed on evaluation data (held out
+  cross validation test folds for Experiment~1, and live trial outputs
+  for Experiment~2). Bootstrap confidence intervals ($B=1{,}000$) and
+  Cohen's $\kappa$ on the human annotated gold subset will provide statistical robustness. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+As summarised in Table~\ref{tab:onion}, this positivist, deductive, and
+quantitative design is consistent with prior empirical evaluations of
+multi-agent LLM monitoring systems \citep{chintada_resonact_2026}.
+
+% ------------------------------------------------------------
+\section{Research Questions and Objectives}
+\label{sec:method:rq}
+% ------------------------------------------------------------
+
+MARC addresses three research questions and three corresponding
+objectives derived from the gap analysis in the Systematic Literature Review:
+
+\begin{description}[leftmargin=2.5em, labelindent=0pt, style=nextline]
+
+  \item[\textbf{RQ1 (Detection):}] How accurately (precision, recall, F1)
+  and how early (Detection Offset on a human annotated gold subset)
+  can MARC detect FM-2.3, FM-2.4, and FM-2.6 in recorded MAST~Data
+  traces?
+
+  \item[\textbf{RO1:}] To measure precision, recall, F1, and Detection
+  Offset using stratified cross validation, validated against a
+  human annotated gold subset. \hfill (RQ1)
+
+  \item[\textbf{RQ2 (Specificity):}] To what extent do MARC's mode specific
+  detectors achieve higher precision and a lower false positive rate than
+  a single generic LLM judge using the same backbone model?
+
+  \item[\textbf{RO2:}] To compare MARC with a same backbone generic LLM
+  judge, non LLM heuristics, and tier ablations on precision and false
+  positive rate. \hfill (RQ2)
+
+  \item[\textbf{RQ3 (Correction and Cost):}] In a small scale, exploratory
+  live pipeline, what is the observed effect of failure specific
+  Correction Prompts on task success compared with unmonitored,
+  self verification, and blind resampling baselines, and what Task
+  Degradation Rate and per handoff latency do they introduce?
+
+  \item[\textbf{RO3:}] To assess task success, Task Degradation Rate, and
+  latency overhead against unmonitored, self verification, and blind
+  resampling baselines in a small live experiment. \hfill (RQ3)
+
+\end{description}
+
+\subsection{Mapping Objectives to Methodology Sections}
+
+To ensure complete structural coverage across the methodology, the
+three research objectives are mapped to specific operational sections
+as follows:
+\begin{itemize}[noitemsep]
+  \item \textbf{RO1 (Detection Accuracy and Early Timing)} is addressed in
+        Section~\ref{sec:method:data} (gold subset design),
+        Section~\ref{sec:method:preproc} (five fold stratified
+        cross validation protocol), and Section~\ref{sec:method:eval}
+        (definitions of Precision, Recall, F1, and Detection Offset
+        $\Delta t$ in Experiment~1).
+  \item \textbf{RO2 (Detector Specificity vs.\ Baselines)} is addressed in
+        Section~\ref{sec:method:approach} (three tier gated
+        architecture), Section~\ref{sec:method:setup} (generic LLM judge,
+        non-LLM heuristics, and tier ablation setups), and
+        Section~\ref{sec:method:eval} (comparative precision and false
+        positive rate metrics).
+  \item \textbf{RO3 (Live In Place Correction and Costs)} is addressed in
+        Section~\ref{sec:method:setup} (live AutoGen pipeline, fault
+        injection, and four experimental conditions), and
+        Section~\ref{sec:method:eval} (Task Success Rate, Task
+        Degradation Rate, Recovery/Disruption Ratio, and latency metrics
+        in Experiment~2).
+\end{itemize}
+
+% ------------------------------------------------------------
+\section{Data Collection}
+\label{sec:method:data}
+% ------------------------------------------------------------
+
+\subsection{Primary Dataset: MAST~Data Corpus}
+
+The primary data source is the MAST~Data benchmark released by
+\citet{cemri_why_2025}, accessed via the Hugging Face Hub under repository path mcemri/MAST-Data. The corpus was collected to study organic
+failures across seven open source multi-agent frameworks and was
+LLM labelled using a taxonomy called the Multi-Agent System
+Failure Taxonomy (MAST). Its use as a secondary dataset is appropriate
+because it provides naturally occurring (non injected) agent execution
+traces with existing failure mode labels, eliminating the need to
+simulate failures artificially during detection evaluation.
+
+MARC targets only three of the MAST failure modes:
+
+\begin{itemize}[noitemsep]
+  \item \textbf{FM-2.3}: Task Derailment (7.4\% of annotated failure
+        occurrences)
+  \item \textbf{FM-2.4}: Information Withholding (0.85\% of annotated
+        failure occurrences)
+  \item \textbf{FM-2.6}: Reasoning Action Mismatch (13.2\% of annotated
+        failure occurrences)
+\end{itemize}
+
+These three modes are drawn from Failure Class~2 (inter-agent
+misalignment), which accounts for 32.3\% of all annotated failures in the
+MAST study \citep{cemri_why_2025}. Together, FM-2.3, FM-2.4, and FM-2.6
+represent an upper bound of approximately 21.45\% of annotated failure
+occurrences across the corpus (modes can co occur within a trace). Because a single trace can carry more than one MAST label, the priority
+hierarchy described in Section~\ref{sec:method:preproc} was applied first, so
+each trace is assigned to exactly one class in the evaluation set.
+
+\subsection{Sampling and Step by Step Filtering}
+
+The raw MAST~Data corpus contains 1,642 labelled execution traces
+spanning seven frameworks: AG2, ChatDev \citep{qian_chatdev_2024},
+MetaGPT, Magentic-One \citep{fourney_magentic-one_2024}, HyperAgent,
+AppWorld, and OpenManus. A reproducible filtering protocol
+was applied to yield the final MARC thesis dataset:
+\begin{enumerate}[noitemsep]
+  \item \textbf{Raw Corpus Acquisition}: 1,642 total multi-agent execution
+        traces were downloaded from the MAST repository.
+  \item \textbf{Exclusion of Unusable, System Design, and Non Target FC2 Traces}: 271 traces were
+        excluded because they either could not be parsed into coherent
+        multi turn sequences (framework level crashes, unhandled exceptions,
+        corrupted JSON telemetry), their only annotated failures were System
+        Design (FC1) failures rather than the inter agent misalignment modes
+        this project targets, or their only annotated failures were non target
+        FC2 sub modes (FM-2.1 conversation reset, FM-2.2 fail to ask for
+        clarification, FM-2.5 ignored other agent input).
+  \item \textbf{Exclusion of Non Target Failure Modes (FC3)}: 246 traces
+        were excluded because they were annotated solely with task
+        verification failures (Premature Termination FM-3.1, No or
+        Incomplete Verification FM-3.2, Incorrect Verification FM-3.3)
+        without containing any of the target inter-agent misalignment
+        modes (FC2).
+  \item \textbf{Target Corpus Retention}: The remaining 1,125 traces
+        consist exclusively of clean control traces (no failure) and
+        traces exhibiting the target Failure Class~2 modes (FM-2.3,
+        FM-2.4, and FM-2.6).
+\end{enumerate}
+
+The resulting class and framework distribution of the 1,125 traces is
+summarised in Table~\ref{tab:class_dist}.
+
+\begin{table}[H]
+\centering
+\caption{Class and framework distribution of the MARC thesis dataset
+         ($n = 1{,}125$ traces).}
+\label{tab:class_dist}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{%
+  >{\raggedright\arraybackslash}X
+  r r}
+\toprule
+Category & Count & Share (\%) \\
+\midrule
+\multicolumn{3}{l}{\emph{Class distribution}} \\
+\quad Clean (no failure) & 405 & 36.0 \\
+\quad FM-2.3 (Task Derailment) & 333 & 29.6 \\
+\quad FM-2.4 (Information Withholding) & 24 & 2.1 \\
+\quad FM-2.6 (Reasoning--Action Mismatch) & 363 & 32.3 \\
+\midrule
+\multicolumn{3}{l}{\emph{Framework distribution}} \\
+\quad AG2 & 507 & 45.1 \\
+\quad ChatDev & 224 & 19.9 \\
+\quad MetaGPT & 176 & 15.6 \\
+\quad Magentic-One & 146 & 13.0 \\
+\quad HyperAgent & 27 & 2.4 \\
+\quad AppWorld & 24 & 2.1 \\
+\quad OpenManus & 21 & 1.9 \\
+\midrule
+\textbf{Total} & \textbf{1,125} & \textbf{100.0} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+As evident in Table~\ref{tab:class_dist}, a central characteristic of the
+dataset is the severe class imbalance for FM-2.4 ($n = 24$, 2.1\%). This
+reflects the natural distribution observed in the original MAST study,
+where FM-2.4 constituted only 0.85\% of annotated failure occurrences
+across the entire corpus. In a five fold cross validation scheme, this
+yields approximately five positive instances per test fold. Consequently,
+FM-2.4 results will be reported with pooled cross fold predictions and
+95\% bootstrap confidence intervals rather than per fold averages, and
+will be interpreted descriptively. If per fold instability remains too
+severe, FM-2.4 will be evaluated as a qualitative case study rather than
+a standalone precision/recall estimate.
+
+Three limitations of the corpus should be noted before proceeding. First,
+AG2 contributes 45.1\% of the retained traces, so any pattern found
+across the corpus may reflect AG2's architecture more than multi agent
+systems in general. Second, most MAST Data labels were assigned by an
+LLM annotator (OpenAI o1) achieving $\kappa = 0.77$ against human
+experts, so the labels themselves carry measurable noise. Third, the gold subset contains no clean traces, so the clean labels that form the denominator of the false positive rate rest on the LLM annotator alone. The gold standard subset described below partly addresses the second limitation but not the third.
+
+\subsection{Gold Standard Subset}
+
+Because the majority of MAST~Data labels are LLM generated silver
+standards, the author will reannotate a gold standard subset consisting of
+exactly 64 traces: all 24 FM-2.4 traces (due to their scarcity), 20
+randomly sampled traces exhibiting FM-2.3, and 20 randomly sampled traces
+exhibiting FM-2.6 ($24 + 20 + 20 = 64$ traces total). Each gold trace will
+be manually annotated with:
+\begin{itemize}[noitemsep]
+  \item a human verified failure mode label
+        (\texttt{human\_verified\_label});
+  \item the turn index at which the failure visibly begins
+        (\texttt{human\allowbreak\_onset\allowbreak\_turn\allowbreak\_t});
+  \item an explanatory note documenting the observable communication breakdown
+        (\texttt{human\allowbreak\_notes}).
+\end{itemize}
+Gold labels are reserved strictly for evaluation and are never used during
+hyperparameter selection.
+
+Crucially, because these 64 gold traces sit within the full 1,125 trace
+corpus and are distributed across the cross validation folds, all
+gold subset evaluation metrics (specifically Detection Offset $\Delta t$)
+will be evaluated strictly on out of fold predictions. This ensures that
+no model evaluates a gold trace that was included in its corresponding
+training folds.
+
+To ensure annotation reliability, a second independent annotator will
+label a substantial share of the gold subset: all 24 FM-2.4 traces and at
+least 50\% of the FM-2.3 and FM-2.6 traces. Cohen's $\kappa$
+\citep{cohen_1960} will be reported separately per failure mode.
+
+% ------------------------------------------------------------
+\section{Data Preprocessing}
+\label{sec:method:preproc}
+% ------------------------------------------------------------
+
+\subsection{Framework Specific Trace Parsing}
+
+Because each of the seven frameworks stores execution logs in a
+distinct format, a dedicated \texttt{TraceParser} module was developed to convert raw telemetry into a uniform intermediate turn representation: a list of
+turn dictionaries, each specifying \texttt{turn\_id}, \texttt{speaker},
+and \texttt{content}. The parsing strategies used for each framework were:
+
+\begin{itemize}[noitemsep]
+  \item \textbf{AG2}: Iterated over turn dictionary sequences where each
+        entry defines a structured \texttt{role}/\texttt{content} schema.
+  \item \textbf{ChatDev}: Parsed timestamped plain text dialogue logs using
+        line by line regular expression matching on speaker headers.
+  \item \textbf{MetaGPT}: Parsed role tagged communication messages from
+        structured JSON communication logs.
+  \item \textbf{Magentic-One}: Split on agent header delimiters (e.g.\
+        \verb|## Agent:|).
+  \item \textbf{HyperAgent, AppWorld, OpenManus}: Generic key value pair parsing was used, with a structured fallback to flat dialogue strings.
+\end{itemize}
+
+The \texttt{TraceParser} also extracted the initial task specification
+$s_0$, identified as the first turn emitted by a human user, system
+orchestrator, or task issuing role.
+
+\subsection{Multi-Label Disambiguation}
+
+Certain MAST traces exhibit co-occurring failure modes. Because MARC
+evaluates primary failure diagnosis at the trace level, a deterministic
+priority hierarchy was applied to resolve multi-label overlaps:
+$\text{FM-2.4} > \text{FM-2.3} > \text{FM-2.6}$. FM-2.4 was prioritised
+because Information Withholding represents an immediate, irreversible loss
+of context: omitted entities cannot be reconstructed by downstream agents
+without the original data, triggering cascading collapse.
+
+\subsection{Five Fold Stratified Cross Validation}
+
+Evaluation will use five fold stratified cross validation at the trace level.
+Stratification preserves class proportions across all five folds, which is
+essential given the scarcity of FM-2.4. Across 1,125 traces, each test fold
+comprises approximately 225 traces. All threshold tuning and feature
+calibrations will be conducted strictly within the training folds of each
+split, preventing information leakage into the held out evaluation folds.
+
+% ------------------------------------------------------------
+\section{Proposed Approach}
+\label{sec:method:approach}
+% ------------------------------------------------------------
+
+MARC is designed as a three tier gated monitoring architecture that wraps an
+existing multi-agent pipeline without modifying agent internal logic or
+redesigning the communication topology. Each tier is designed to implement a distinct detection mechanism with increasing computational overhead. Gating conditions are intended to ensure that the most expensive tier (the LLM judge) runs only
+when earlier tiers raise alerts or when explicit reasoning markers are
+detected in message text. Figure~\ref{fig:methodology} illustrates the
+complete three tier inspection and correction workflow.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.6cm and 0.5cm,
+    font=\small,
+    >=Stealth,
+    msg/.style={rectangle, rounded corners=3pt, draw=black!70, fill=blue!8,
+                minimum width=2.4cm, minimum height=0.75cm, align=center},
+    tier/.style={rectangle, rounded corners=3pt, draw=black!70, fill=orange!12,
+                 minimum width=3.4cm, minimum height=0.95cm, align=center},
+    judge/.style={rectangle, rounded corners=3pt, draw=black!70, fill=purple!12,
+                  minimum width=3.4cm, minimum height=0.95cm, align=center},
+    corr/.style={rectangle, rounded corners=3pt, draw=black!70, fill=green!12,
+                 minimum width=3.4cm, minimum height=0.95cm, align=center},
+    decision/.style={diamond, draw=black!70, fill=yellow!15, aspect=2.2,
+                     inner sep=1pt, align=center, minimum width=2.6cm},
+    pass/.style={rectangle, rounded corners=3pt, draw=black!70, fill=gray!10,
+                 minimum width=2.4cm, minimum height=0.75cm, align=center},
+    arrow/.style={->, thick, draw=black!75},
+    yes/.style={->, thick, draw=red!70},
+    no/.style={->, thick, draw=green!60!black},
+    label/.style={font=\scriptsize, inner sep=1pt}
+]
+
+\node[msg] (input) {Message $m_t$\\from agent $a_{\phi(t)}$};
+
+\node[tier, below=of input] (t1)
+    {\textbf{Tier 1}\\Embedding similarity to goal $s_0$\\\textit{(Task Derailment)}};
+
+\node[tier, below=of t1] (t2)
+    {\textbf{Tier 2}\\Entity coverage input $\to$ output\\\textit{(Information Withholding)}};
+
+\node[decision, below=of t2] (gate)
+    {Flag from Tier 1/2\\or explicit reasoning?};
+
+\node[judge, below=of gate] (t3)
+    {\textbf{Tier 3}\\LLM judge\\\textit{(Reasoning-Action Mismatch}\\and confirmation of flags)};
+
+\node[decision, below=of t3] (fail)
+    {Failure confirmed?};
+
+\node[corr, below=of fail] (corr)
+    {\textbf{Correction Prompt} $p_t$\\Agent $a_{\phi(t)}$ regenerates $m'_t$};
+
+\node[pass, right=2.3cm of gate] (pass1) {Pass to next agent};
+\node[pass, right=2.3cm of fail] (pass2) {Pass to next agent};
+
+\node[msg, below=of corr] (output) {Corrected message $m'_t$\\continues pipeline};
+
+\draw[arrow] (input) -- (t1);
+\draw[arrow] (t1) -- (t2);
+\draw[arrow] (t2) -- (gate);
+
+\draw[arrow] (gate) -- node[label, right] {yes} (t3);
+\draw[no]  (gate) -- node[label, above] {no} (pass1);
+
+\draw[arrow] (t3) -- (fail);
+
+\draw[yes] (fail) -- node[label, right] {yes} (corr);
+\draw[no]  (fail) -- node[label, above] {no} (pass2);
+
+\draw[arrow] (corr) -- (output);
+
+\draw[arrow, dashed, draw=green!60!black]
+    (corr.east) -- ++(1.6,0) |- (input.east)
+    node[label, midway, right, align=left] {same agent,\\no rollback};
+
+\begin{scope}[on background layer]
+    \node[fit=(t1)(t2)(gate)(t3)(fail)(corr),
+          draw=black!30, dashed, rounded corners=6pt,
+          inner sep=10pt, label={[font=\scriptsize\bfseries]above left:MARC monitor}]
+          (marc) {};
+\end{scope}
+
+\end{tikzpicture}
+\caption{The three tier gated MARC architecture. Each message $m_t$ will be screened by Tier~1 (embedding cosine similarity for Task Derailment) and
+Tier~2 (entity coverage for Information Withholding). Tier~3 (an LLM judge)
+will be invoked only when an earlier tier raises an alert or the turn contains
+explicit reasoning markers; it will confirm or dismiss flags and detect
+Reasoning Action Mismatch. Confirmed failures will trigger a mode specific
+Correction Prompt $p_t$ causing agent $a_{\phi(t)}$ to regenerate $m'_t$
+in place without pipeline rollback. Unflagged messages will pass directly to the
+next agent.}
+\label{fig:methodology}
+\end{figure}
+
+This design is chosen over the closest alternatives for four reasons.
+First, MASC \citep{shen_metacognitive_2026} detects and corrects at runtime,
+but its detector is an unsupervised anomaly score that does not name the
+failure mode. ResonAct \citep{chintada_resonact_2026} is closer: it injects
+remediation from streaming operational metrics, and its failure categories
+are informed by MAST, but its detectors themselves are built on operational
+signals rather than on the content level signals of specific MAST modes.
+MARC's distinguishing choice is to detect against named MAST failure modes
+at the content level, which is what enables mode specific Correction
+Prompts. Second, unlike post hoc attribution systems such as Who\&When
+\citep{zhang_which_2025}, it operates on the live message stream. Third,
+unlike SEMAP \citep{mao_towards_2025}, it does not require a protocol layer
+or pipeline redesign. Fourth, Dubey \citep{dubey_real-time_2026} detects
+goal drift from step telemetry and repairs by rolling back to an earlier
+checkpoint and re-running from there; MARC instead regenerates only the
+failing message in place, without rollback.
+
+
+\subsection{Tier 1: Embedding Cosine Similarity Detector (FM-2.3)}
+
+Tier~1 is designed to detect Task Derailment by measuring semantic alignment between
+each agent message $m_t$ and the original task goal $s_0$. Message and
+goal will be encoded using \texttt{all-MiniLM-L6-v2}
+\citep{reimers_sentence-bert_2019, wang_minilm_2020}, a compact
+sentence transformer model that outputs 384 dimensional dense vectors
+$\mathbf{e}_{m_t}$ and $\mathbf{e}_{s_0}$. Cosine similarity will be computed
+as:
+\begin{equation}
+  \sigma(m_t,\, s_0)
+  = \frac{\mathbf{e}_{m_t} \cdot \mathbf{e}_{s_0}}
+         {\|\mathbf{e}_{m_t}\| \;\|\mathbf{e}_{s_0}\|}
+  \label{eq:cosine}
+\end{equation}
+
+An FM-2.3 alert will be raised when $\sigma(m_t, s_0) < \theta_{2.3}$ persists
+for at least $L$ consecutive turns:
+\begin{equation}
+  \hat{y}_{t}^{(2.3)} = \mathbf{1}
+  \!\left[\,
+    \sum_{i=0}^{L-1}
+    \mathbf{1}\!\left[\sigma(m_{t-i},\, s_0) < \theta_{2.3}\right]
+    = L
+  \right]
+  \label{eq:fm23}
+\end{equation}
+
+The consecutive turn threshold ($L$) filters out temporary conversational
+tangents or legitimate subtask partitioning that would otherwise cause false
+alarms. Tier~1 serves as a lightweight semantic screening gate before
+invoking the LLM judge. As noted in the Systematic Literature Review, the assumption that goal drift
+shows up as reduced cosine similarity to $s_0$ is a working hypothesis; the
+detector's accuracy is validated empirically in the Results chapter rather than assumed.
+
+\subsection{Tier 2: Entity Coverage Detector (FM-2.4)}
+
+Tier~2 is designed to detect Information Withholding by checking whether key entities from preceding context (the preceding turn or task specification $s_0$)
+are preserved in the current agent output. The detector is motivated by the
+general principle of verifying outputs against task derived criteria, which
+\citet{arabzadeh_assessing_2024} apply to LLM powered applications. Arabzadeh
+et al. propose automatically generated criteria for checking whether an
+application meets its purpose; they do not propose entity coverage as a proxy
+for information withholding, and their framework is not directly transferable.
+The entity coverage approach is therefore MARC's own design choice, motivated
+by the general idea of checking against a reference set but not derived from
+any single prior work. Its empirical accuracy is measured in the Results chapter rather
+than assumed. A regex extractor identifies:
+\begin{itemize}[noitemsep]
+  \item numerical values, percentages, and currencies;
+  \item capitalised proper noun phrases;
+  \item quoted string literals (file paths, parameter values, table names);
+  \item code identifiers containing underscores;
+  \item file names with extensions (e.g.\ \texttt{.py}, \texttt{.json}).
+\end{itemize}
+
+The entity retention coverage ratio is defined as:
+\begin{equation}
+  \rho(o_t,\, c_{t-1})
+  = \frac{|\mathcal{E}(c_{t-1}) \cap \mathcal{E}(o_t)|}
+         {|\mathcal{E}(c_{t-1})|}
+  \label{eq:coverage}
+\end{equation}
+where $\mathcal{E}(c_{t-1})$ is the entity set in the input context and
+$\mathcal{E}(o_t)$ is the entity set in the output. We define $c_{t-1}$ as the
+preceding turn when $t > 1$, and as the task specification $s_0$ at $t = 1$. If
+$|\mathcal{E}(c_{t-1})| = 0$, the turn passes without alert. An alert will be
+raised when $\rho < \theta_{2.4}$.
+
+\subsection{Tier 3: Gated LLM Judge (FM-2.3, FM-2.4 Confirmation; FM-2.6 Detection)}
+
+Tier~3 will employ an instruction tuned LLM (LLaMA-3-8B-Instruct
+\citep{grattafiori2024llama}, with Qwen2.5-7B-Instruct
+\citep{qwen2025qwen25technicalreport} as a fallback)
+quantised to 4-bit precision via bitsandbytes \citep{dettmers_qlora_2023}.
+It will perform two distinct tasks:
+\begin{enumerate}[noitemsep]
+  \item \textbf{Confirmation}: Confirms or dismisses Tier~1 or Tier~2 flags,
+        filtering false positives caused by legitimate task decomposition
+        or concise summarisation.
+  \item \textbf{Independent Detection}: Detects Reasoning--Action Mismatch
+        (FM-2.6), where an agent's stated reasoning directly contradicts
+        its executed tool call or final answer.
+\end{enumerate}
+
+\noindent\textbf{Gating Condition.} To constrain inference latency, Tier~3 will run only when:
+\begin{itemize}[noitemsep]
+  \item Tier~1 raises an FM-2.3 alert, \emph{or}
+  \item Tier~2 raises an FM-2.4 alert, \emph{or}
+  \item the turn text contains explicit reasoning markers (e.g.\
+        \texttt{``therefore''}, \texttt{``because''}, \texttt{``my plan is''},
+        \texttt{``I conclude''}).
+\end{itemize}
+
+The judge prompt presents the goal $s_0$ and turn content $m_t$, demanding a
+strictly formatted response:
+\begin{verbatim}
+  VERDICT: [PASS | FM-2.3 | FM-2.4 | FM-2.6]
+  CONFIDENCE: [0.0 to 1.0]
+  EXPLANATION: [One concise sentence justification]
+\end{verbatim}
+
+\subsection{Correction Prompt Engine}
+
+Upon confirmation of a failure, the Correction Engine will dispatch a
+mode specific realignment prompt to the originating agent, following the
+conditional feedback principle \citep{park_playercoach_2025}:
+\begin{itemize}[noitemsep]
+  \item \textbf{FM-2.3}: Restates goal $s_0$ and directs the agent to
+        refocus explicitly on original requirements.
+  \item \textbf{FM-2.4}: Lists the missing entities and instructs the
+        agent to incorporate them into the revised message.
+  \item \textbf{FM-2.6}: Contrasts the stated reasoning with the executed
+        action and prompts the agent to reconcile the logical contradiction.
+\end{itemize}
+At most one correction attempt will be permitted per turn to prevent infinite
+retry loops.
+
+% ------------------------------------------------------------
+\section{Experimental Setup}
+\label{sec:method:setup}
+% ------------------------------------------------------------
+
+\subsection{Hardware and Software Environment}
+
+Two compute environments are specified:
+\begin{itemize}[noitemsep]
+  \item \textbf{Local CPU (Windows 11, Python 3.12)}: For trace parsing,
+        Tier~1 and Tier~2 detectors, cross validation splitting, and
+        statistical evaluation.
+  \item \textbf{Kaggle GPU Environment (NVIDIA T4, 16~GB VRAM)}: For
+        executing Tier~3 LLM inference with 4-bit quantisation.
+\end{itemize}
+
+Key Python packages and library dependencies are listed in
+Table~\ref{tab:libs}.
+
+\begin{table}[H]
+\centering
+\caption{Key Python libraries specified for the MARC implementation.}
+\label{tab:libs}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{1.8cm} X@{}}
+\toprule
+\textbf{Library} & \textbf{Version} & \textbf{Role in Architecture} \\
+\midrule
+\texttt{sentence-\allowbreak transformers} \citep{reimers_sentence-bert_2019} &
+  3.0 &
+  Tier~1 dense semantic embeddings \\
+\texttt{transformers} &
+  4.44 &
+  Tier~3 LLM model loading and prompt orchestration \\
+\texttt{bitsandbytes} \citep{dettmers_qlora_2023} &
+  0.43 &
+  4-bit NF4 model quantisation on GPU \\
+\texttt{scikit-learn} &
+  1.5 &
+  Stratified cross validation splitting and classification metrics \\
+\texttt{scipy} &
+  1.14 &
+  Statistical bootstrap confidence intervals \\
+\texttt{numpy} &
+  1.26 &
+  Vector algebra and cosine similarity calculations \\
+\texttt{pyyaml} &
+  6.0 &
+  Configuration management and experiment reproducibility \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+As documented in Table~\ref{tab:libs}, all components use established,
+open source libraries to ensure full reproducibility. The versions listed are the intended versions; the exact pinned set will be recorded in the artifact at submission time.
+
+\subsection{Hyperparameter Tuning Protocol}
+
+Four hyperparameters govern detection and correction: $\theta_{2.3}$ (Tier~1 similarity
+threshold), $\theta_{2.4}$ (Tier~2 entity coverage threshold), $L$
+(consecutive turn limit), and $c_{2.6}$ (Tier~3 confidence threshold). In accordance with the five fold
+cross validation protocol, hyperparameter tuning will be conducted strictly
+within the training folds of each split. Grid search will evaluate:
+\begin{itemize}[noitemsep]
+  \item $\theta_{2.3} \in \{0.25,\, 0.30,\, 0.35,\, 0.40,\, 0.45,\, 0.50\}$
+  \item $\theta_{2.4} \in \{0.30,\, 0.40,\, 0.50,\, 0.60,\, 0.70\}$
+  \item $L \in \{1,\, 2,\, 3\}$
+  \item $c_{2.6} \in \{0.5,\, 0.6,\, 0.7,\, 0.8\}$
+\end{itemize}
+
+The Tier~3 confidence threshold $c_{2.6}$ determines the minimum confidence for a
+Tier~3 verdict to trigger correction. Verdicts below $c_{2.6}$ are logged as
+uncertain and passed through. Thresholds will be selected on training folds to
+maximise the F1 score for the respective failure mode.
+
+\subsection{Experiment 1: Static Dataset Evaluation (RQ1 and RQ2)}
+
+Experiment~1 will evaluate detection accuracy and specificity across the 1,125
+MAST traces using five fold stratified cross validation. For RQ2, seven
+distinct system configurations will be evaluated:
+\begin{enumerate}[noitemsep]
+  \item \textbf{Full MARC Pipeline}: Three tier gated architecture.
+  \item \textbf{Generic LLM Judge}: Same LLaMA-3-8B backbone as Tier 3 using a single
+        unstructured prompt asking whether an error occurred.
+  \item \textbf{Non LLM Heuristics}: Rule based loop and pattern detection.
+  \item \textbf{Tier 1 Only}: Embedding similarity detector alone, with no
+        entity coverage check and no LLM judge.
+  \item \textbf{Tier 2 Only}: Entity coverage detector alone, with no
+        embedding similarity check and no LLM judge.
+  \item \textbf{Tier 1 and 2 Only}: Both cheap tiers combined, but no LLM
+        judge and no gating.
+  \item \textbf{Always On Tier 3}: LLM judge evaluating every turn without
+        gating, measuring the recall ceiling imposed by earlier gates.
+\end{enumerate}
+
+Each baseline and ablation isolates a specific question. The generic LLM judge
+tests whether mode specific detection improves precision over a broad critic
+(RQ2); the non LLM heuristics establish a cheap lower bound; the single tier
+ablations isolate the value added by each detector mechanism; the Tier~1
+and~2 configuration isolates the value added by Tier~3; and the always on
+Tier~3 configuration measures the recall ceiling imposed by gating.
+
+
+\subsection{Experiment 2: Live Pipeline Evaluation (RQ3)}
+
+Experiment~2 will evaluate live runtime correction in a 2-3 agent AutoGen
+\citep{wu_autogen_2023} pipeline on Kaggle GPU hardware. The pipeline will
+execute 20-30 multi step problem solving tasks drawn from arithmetic
+reasoning (GSM8K; \citealp{cobbe2021training}) and code generation
+(HumanEval; \citealp{chen_evaluating_2021}).
+
+Fault injection will be applied at a 50\% rate across tasks (10-15 tasks
+will receive injected faults). For FM-2.3 (Task Derailment), the orchestrator will
+intercept an agent prompt at a designated turn $t$ and inject a
+goal divergent directive that alters task constraints. For FM-2.4
+(Information Withholding), intermediate message text will be manipulated to
+strip critical identifiers, variable names, or numerical constraints
+before forwarding to downstream agents. For FM-2.6 (Reasoning Action
+Mismatch), an agent's concluding action block or tool call argument will be replaced with an action directly contradicting its stated chain of thought
+premise.
+
+Each task will run under four conditions: (1)~No monitoring;
+(2)~Self-verification \citep{weng_large_2023, huang_large_2024}; (3)~Blind
+resampling \citep{dubey_real-time_2026}; and (4)~Active MARC monitoring.
+
+% ------------------------------------------------------------
+\section{Evaluation Methodology}
+\label{sec:method:eval}
+% ------------------------------------------------------------
+
+\subsection{Experiment 1 Metrics (RQ1 and RQ2)}
+
+Detection performance will be evaluated using standard binary classification
+metrics per failure mode $k \in \{\text{FM-2.3},\, \text{FM-2.4},\,
+\text{FM-2.6},\, \text{Clean}\}$. Accuracy is not used as a primary
+metric because the dataset is highly imbalanced (36\% of traces are
+clean and FM-2.4 accounts for only 2.1\%), so a trivial classifier
+predicting ``clean'' on every trace would achieve 36\% accuracy while
+detecting no failures at all. Macro averaged F1 treats each failure
+mode equally, which is appropriate when false negatives on any single
+mode are costly:
+
+\begin{equation}
+  \text{Precision}_k = \frac{TP_k}{TP_k + FP_k}, \quad
+  \text{Recall}_k = \frac{TP_k}{TP_k + FN_k}, \quad
+  F_1^{(k)} = \frac{2 \cdot \text{Precision}_k \cdot \text{Recall}_k}
+                   {\text{Precision}_k + \text{Recall}_k}
+  \label{eq:f1_metrics}
+\end{equation}
+
+Macro averaged F1 represents unweighted mean performance across modes.
+False Positive Rate (FPR) will be evaluated on clean control traces:
+\begin{equation}
+  \text{FPR} = \frac{FP_{\text{Clean}}}{FP_{\text{Clean}} + TN_{\text{Clean}}}
+  \label{eq:fpr}
+\end{equation}
+
+At the trace level, a trace is classified as exhibiting a failure mode if
+at least one turn within it is flagged for that mode. Where a trace is
+flagged for several modes, the same priority hierarchy used on the
+ground truth labels (FM-2.4 $>$ FM-2.3 $>$ FM-2.6) is applied to the
+predictions, so predictions and labels are compared under the same single
+label convention. Turn level analysis is confined to the gold subset,
+where onset turns are annotated.
+
+The generic LLM judge and the non LLM heuristics do not name a failure mode, so they are compared with MARC on binary detection (any target failure versus clean) rather than per mode; per mode comparisons use only the configurations that name the mode.
+
+Detection Offset $\Delta t$ will be computed on the 64-trace gold subset:
+\begin{equation}
+  \Delta t = t_{\text{onset}} - t_{\text{MARC}}
+  \label{eq:offset}
+\end{equation}
+where $t_{\text{onset}}$ is the human annotated turn of failure onset and
+$t_{\text{MARC}}$ is the first turn flagged by MARC. Positive $\Delta t$
+indicates early detection. Traces in which MARC raises no flag have no $t_{\text{MARC}}$; these are reported as missed detections and are excluded from the offset distribution. Uncertainty will be quantified using $B = 1{,}000$
+stratified bootstrap resamples. Inter annotator agreement on the gold
+subset will be measured via Cohen's $\kappa$ \citep{cohen_1960}, where $\kappa
+\geq 0.61$ denotes substantial agreement \citep{landis_measurement_1977}.
+
+Because MARC and each baseline are evaluated on the same traces,
+McNemar's test will be used for false positive rate on clean traces,
+where the paired binary decision (flagged vs not flagged) is well defined.
+Precision is a ratio with different denominators across systems, so a
+paired bootstrap confidence interval on the precision difference will be
+used instead. Holm correction will be applied across all comparisons made, to control family wise error.
+
+\subsection{Experiment 2 Metrics (RQ3)}
+
+Live correction will be assessed via:
+\begin{itemize}[noitemsep]
+  \item \textbf{Task Success Rate (TSR)}: Percentage of tasks yielding
+        verified correct answers.
+  \item \textbf{Task Degradation Rate (TDR)}: Percentage of tasks that
+        succeeded unmonitored but failed under monitoring due to false
+        alarms.
+  \item \textbf{Recovery Rate}: Percentage of tasks where MARC intervened
+        (that is, triggered a Correction Prompt) that were then restored to
+        correct completion. This measures the success of the corrections MARC
+        actually issued, not the share of injected faults MARC caught.
+  \item \textbf{Recovery/Disruption (R/D) Ratio}: Ratio of recovered tasks
+        to degraded tasks ($>1.0$ indicates net benefit).
+  \item \textbf{Per-Handoff Latency}: Additional wall clock time
+        (milliseconds) introduced per agent communication step.
+\end{itemize}
+
+Given the sample size of 20-30 tasks, all RQ3 results will be reported
+as descriptive and exploratory observations without inferential significance
+claims.
+
+% ------------------------------------------------------------
+\section{Project Management}
+\label{sec:method:pm}
+% ------------------------------------------------------------
+
+\subsection{Development Methodology and Milestone Schedule}
+
+The project follows an iterative, phase gated methodology, allowing results
+from Experiment~1 to inform the design of Experiment~2 before committing to
+the live pipeline. This approach suits a two experiment design in which the
+second experiment depends on thresholds and detector configurations validated
+in the first. The project spans a 40 week timeline divided into seven
+distinct phases, as detailed in Table~\ref{tab:timeline}.
+
+\begin{table}[H]
+\centering
+\caption{Project phases and milestone schedule (40-week plan).}
+\label{tab:timeline}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{%
+  >{\raggedright\arraybackslash}p{2.6cm}
+  >{\raggedright\arraybackslash}p{3.0cm}
+  >{\centering\arraybackslash}p{1.4cm}
+  >{\raggedright\arraybackslash}X}
+\toprule
+Phase & Focus Area & Weeks & Key Deliverables \\
+\midrule
+Phase 1: Scoping &
+  Theory \& Literature & 1-6 &
+  Systematic literature review; project proposal \\
+
+Phase 2: Pipeline &
+  Data Engineering & 4-10 &
+  Filtered 1,125 trace corpus; trace parser; cross validation folds \\
+
+Phase 3: Gold Subset &
+  Human Annotation & 7-20 &
+  Onset annotated gold standard (64 traces); inter annotator $\kappa$ \\
+
+Phase 4: MARC Build &
+  Implementation & 11-20 &
+  Three tier detector prototype; Correction Prompt Engine \\
+
+Phase 5: Experiment 1 &
+  Detection \& Specificity & 21-26 &
+  Static cross validation results; baseline comparisons; ablations \\
+
+Phase 6: Experiment 2 &
+  Live Correction & 27-34 &
+  Live AutoGen pipeline trials; TSR, TDR, and latency evaluation \\
+
+Phase 7: Write-up &
+  Synthesis \& Thesis & 35-40 &
+  Results consolidation; thesis chapters; final dissertation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+As outlined in Table~\ref{tab:timeline}, the gold annotation phase runs in
+parallel with early implementation to ensure validated labels are ready
+prior to final evaluation.
+
+\subsection{Risk Assessment and Mitigation}
+
+Key project risks and mitigation strategies are summarised in
+Table~\ref{tab:risks}.
+
+\begin{table}[H]
+\centering
+\caption{Project risk matrix and mitigation strategies.}
+\label{tab:risks}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{%
+  >{\raggedright\arraybackslash}p{3.2cm}
+  >{\centering\arraybackslash}p{1.4cm}
+  >{\centering\arraybackslash}p{1.4cm}
+  >{\raggedright\arraybackslash}X}
+\toprule
+Risk & Likelihood & Impact & Mitigation Strategy \\
+\midrule
+FM-2.4 sample scarcity ($n=24$) creates unstable metrics &
+  High & High &
+  Report pooled cross validation metrics with 95\% bootstrap CIs;
+  interpret FM-2.4 findings descriptively or as a qualitative case study. \\
+
+Confirmation bias during primary gold annotation &
+  High & Medium &
+  Second annotator independently labels all FM-2.4 and $\geq 50\%$ of
+  FM-2.3/FM-2.6; report inter annotator $\kappa$ per mode. \\
+
+Tier~3 GPU memory overflow on Kaggle T4 &
+  Medium & Medium &
+  Employ 4-bit bitsandbytes quantisation; maintain Qwen2.5-7B as an
+  alternative lightweight backbone. \\
+
+Live experiment sample size limits generalisability &
+  High & Low &
+  Frame Experiment~2 strictly as an exploratory proof of concept on
+  injected faults; do not assert inferential claims. \\
+
+Thresholds tuned on MAST may not transfer to the live pipeline &
+  Medium & High &
+  Report transfer explicitly \citep{dubey_real-time_2026}; include cross
+  domain calibration as an ablation where resources permit. \\
+
+Tier~3 inference time exceeds the available Kaggle GPU quota &
+  Medium & High &
+  Cache Tier~3 verdicts per turn so that gating can be simulated without repeating LLM calls; measure seconds per call on a pilot first; if the quota is insufficient, restrict the LLM baselines to a stratified subset and report this. \\
+
+Tier~1 and 2 false positives on legitimate summarisation &
+  Medium & Medium &
+  Break down false positives by error category (subtask decomposition vs.\
+  summarisation) rather than reporting aggregate FPR alone. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The risk mitigation strategies presented in Table~\ref{tab:risks} ensure
+that methodological limitations are addressed proactively during
+evaluation.
+
+% ------------------------------------------------------------
+\section{Ethical, Legal, and Professional Considerations}
+\label{sec:method:ethics}
+% ------------------------------------------------------------
+
+\subsection{Data Governance and Institutional Ethics}
+
+MARC uses secondary execution logs from the publicly released MAST~Data
+corpus \citep{cemri_why_2025}. The traces contain purely automated
+dialogues between software agents and do not involve research subjects,
+personally identifiable information, or sensitive personal data. The
+MAST~Data corpus is distributed under the CC-BY-4.0 license. All traces
+are stored locally on the author's machine and in a private Kaggle
+workspace used for Tier~3 inference; both locations are access controlled
+and not shared outside the project. The LLaMA-3-8B and Qwen2.5-7B models
+are used in accordance with their respective published model licenses,
+which will be confirmed before final submission. A second annotator will participate as a collaborator on the project, not as a research subject.
+Consequently, formal institutional research ethics review (such as the
+Robert Gordon University School Research Ethics Committee) is not
+required for the secondary data analysis.
+
+\subsection{Human Annotation Protocols}
+
+The 64-trace gold standard annotation will involve the author and a voluntary
+second annotator. The data consists exclusively of AI generated code,
+math, and conversational logs, with no distressing or sensitive material.
+The second annotator will participate voluntarily with the right to withdraw at
+any stage without consequence.
+
+\subsection{Bias Mitigation and Professional Standards}
+
+Potential circularity between the Tier~3 LLM judge and MAST silver labels
+will be mitigated by evaluating early detection offsets on human validated gold
+annotations. In accordance with the British Computer Society (BCS) Code of
+Conduct \citep{bcs_code_2022}, all experimental outcomes including
+negative results such as task degradation, detector false alarms, and
+latency overheads will be reported transparently.
+
+% ------------------------------------------------------------
+\section{Chapter Summary}
+\label{sec:method:summary}
+% ------------------------------------------------------------
+
+This chapter has detailed the research design and experimental
+methodology for evaluating the MARC framework. Grounded in a positivist,
+deductive philosophy, the study will employ a two experiment strategy.
+Experiment~1 will use five fold stratified cross validation on 1,125 filtered
+MAST~Data traces to evaluate detection accuracy (RO1) and will compare
+mode specific detectors against generic judges, heuristics, and ablations
+(RO2), validated against a 64-trace human gold standard. Experiment~2
+will evaluate in place correction and operational costs in a live AutoGen
+pipeline under controlled fault injection (RO3). The methodology addresses
+all identified risks through out of fold gold evaluation, inter annotator
+reliability checks, and transparent reporting, establishing an empirical
+foundation.
+
+% ============================================================
+% REFERENCES
+% ============================================================
+\renewcommand{\refname}{References}
+\renewcommand{\bibname}{References}
+\bibliographystyle{rguharvard}
+\bibliography{References}
+
+\end{document}

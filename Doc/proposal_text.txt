@@ -1,0 +1,684 @@
+Individual Research Project Proposal
+MARC (Multi-Agent Realignment and Correction): Runtime
+Detection and In Place Correction of Inter-Agent
+Misalignment in Multi-Agent LLM Pipelines
+H M Viruna Vidaswin
+RGU Number: 2331420
+IIT Number: 20231903
+October 16th 2026
+IRPProposal 1
+Abstract
+Multi-agentsystems(MAS)builtfromcollaboratinglargelanguagemodel(LLM)agentsshow
+failure rates between 41% and 86.7% across the seven open source frameworks analysed in
+the MAST study. A large share of these failures stem from inter-agent misalignments: agents
+contradicting each other, withholding critical context, or acting inconsistently with their own
+stated reasoning. Existing approaches either diagnose failures post mortem, target adversarial
+security threats, or require pipeline redesign. Among the systems reviewed here, none com-
+bines lightweight real time detection, MAST grounded failure mode specificity, and in place
+correctionoforganiccoordinationfailuresduringliveexecution. ThisprojectproposesMARC
+(Multi-Agent Realignment and Correction), a pluggable monitoring agent that intercepts inter-
+agent messages turn by turn to detect early symptoms of three MAST defined failure modes:
+Task Derailment (FM-2.3), Information Withholding (FM-2.4), and Reasoning Action Mis-
+match (FM-2.6), and injects targeted Correction Prompts to realign the failing agent without
+redesigning the pipeline. The research is evaluated through (1) a detection study on a filtered
+subset of the 1,642 trace MAST Data corpus using stratified cross validation and a human val-
+idated gold standard subsample with onset turn annotations, and (2) an exploratory proof of
+concept live pipeline experiment on freely available GPU hardware. Whether mode specific
+detection and prompt based correction actually outperform generic alternatives is treated as a
+questiontobetested,andnegativeresultswillbereported.
+IRPProposal 2
+Contents
+Abstract 1
+1 Introduction 3
+1.1 Background . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
+1.2 ProblemSignificance . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
+1.3 KnowledgeGapandMotivation . . . . . . . . . . . . . . . . . . . . . . . . . 4
+1.4 Summary . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 4
+2 ResearchProblemandObjectives 4
+2.1 ResearchProblemStatement . . . . . . . . . . . . . . . . . . . . . . . . . . . 4
+2.2 ResearchQuestions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+2.3 ResearchObjectives . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+3 LiteratureReview 5
+3.1 TheoreticalBackground . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+3.2 PreviousStudies . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 6
+3.2.1 PostHocDiagnosisandAttribution . . . . . . . . . . . . . . . . . . . 6
+3.2.2 RepairandRecoveryMethods . . . . . . . . . . . . . . . . . . . . . . 6
+3.2.3 RuntimeMonitoringinMulti-AgentSystems . . . . . . . . . . . . . . 6
+3.2.4 DesignTimeProtocolsandObservability . . . . . . . . . . . . . . . . 7
+3.3 ResearchGaps . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8
+3.4 Summary . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 9
+4 TheoreticalFramework 9
+4.1 SystemModel . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 9
+4.2 CoordinationDecayandTargetFailureModes . . . . . . . . . . . . . . . . . . 10
+4.3 DetectionandCorrectionTasks . . . . . . . . . . . . . . . . . . . . . . . . . . 10
+5 ResearchMethodology 10
+5.1 ResearchDesign . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 10
+5.2 DataCollectionMethods . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 12
+5.3 DataAnalysisTechniques . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 12
+5.4 MethodologyJustification . . . . . . . . . . . . . . . . . . . . . . . . . . . . 12
+6 ExpectedContributions 13
+7 Timeline 13
+8 References 15
+IRPProposal 3
+1 Introduction
+1.1 Background
+LLM agents are increasingly deployed as collaborative multi-agent systems (MAS) in auto-
+matedsoftwareengineering(Maoetal.,2025),researchsynthesis(Annapureddy,2026),enter-
+prise workflows (Acharya, 2026), and scientific simulation (Park et al., 2026). Because each
+agent’soutputbecomesthenextagent’sinput,thepipelineformsatightlycoupledchain. When
+one agent drifts from the task goal, reasons incorrectly, or omits critical context, the error can
+spread to agents downstream, a class of failure that single agent safety research does not ad-
+dress(VangalapatandShaikh,2026;Razaetal.,2025).
+This pattern is familiar from complex technological systems. Perrow’s Normal Accident The-
+ory (Perrow, 1984) argues that interactive complexity and tight coupling make accidents un-
+avoidable, while High Reliability Organisations (Roberts, 1989; Rochlin, 1996) stress continu-
+ousmonitoring,earlyanomalydetection,andrapidrecovery. Althoughdevelopedforindustrial
+settings, these frameworks help explain why coordination failures in MAS cascade, and why
+lightweightrealtimemonitoringmaybearelevantresponse.
+1.2 ProblemSignificance
+Cemrietal.(2025)formalisetheproblemintheMulti-AgentSystemFailureTaxonomy(MAST),
+analysing1,642annotatedtracesacrosssevenframeworks,includingMetaGPT,ChatDev(Qian
+et al., 2024), and Magentic One (Fourney et al., 2024). They report failure rates between 41%
+and 86.7% and identify 14 failure modes in three categories: system design (FC1), inter-agent
+misalignment (FC2), and task verification (FC3). FC2 accounts for 32.3% of the annotated
+failures and comprises six sub modes. This project scopes detection to three: Task Derailment
+(FM-2.3, 7.4%), Information Withholding (FM-2.4, 0.85%), and Reasoning Action Mismatch
+(FM-2.6,13.2%),together21.45%ofobservedfailures. Eachmodeismappedtoadistinctcon-
+tent level signal: semantic drift from the goal, loss of task relevant entities, and inconsistency
+between stated reasoning and action. The remaining three FC2 modes appear to depend more
+heavilyonsessionstateorcrossturntrackingandareleftasfuturework.
+MAST, however, is post mortem; it classifies failures after they occur. Later work adds au-
+tomated failure attribution (Zhang, Yin, Zhang, Liu, Han, Zhang, Li, Wang, Wang, Chen and
+Wu, 2025; Li et al., 2026; Deshpande et al., 2025; Liu et al., 2026; Zhang, Wang, Chen, Zhou,
+Wang and Yan, 2025) and predeployment diagnostics (Al-Masri, 2026; Lin et al., 2026), but
+noneofthesedetectsandcorrectsfailuresduringexecution. Runtimemonitors(Heetal.,2025;
+Venkatesh et al., 2026) target adversarial threats such as prompt injection and collusion rather
+than organic coordination failures, while structural interventions such as SEMAP (Mao et al.,
+2025) require redesigning the pipeline. Attribution also remains difficult: the best method on
+IRPProposal 4
+the Who&When benchmark reaches only 14.2% step level accuracy (Zhang, Yin, Zhang, Liu,
+Han,Zhang,Li,Wang,Wang,ChenandWu,2025).
+1.3 KnowledgeGapandMotivation
+Among the systems reviewed in this proposal, none combines real time operation, organic fail-
+uretargeting,activeinplacecorrection,MASTgroundeddetection,andpluggabledeployment.
+Closely related runtime systems (MASC (Shen et al., 2026), ResonAct (Chintada et al., 2026))
+already satisfy several of these properties, so the distinguishing element of MARC is the use
+of MAST defined, mode specific content level detectors and correction prompts. Whether this
+specificityimprovesprecisionoveragenericLLMjudge,andwhetherpromptbasedcorrection
+helpsratherthanharms,aretheempiricalquestionsthisprojecttests.
+1.4 Summary
+• Problem: Inter-agent misalignment is a major cause of failure in multi-agent LLM sys-
+tems (32.3% of annotated failures in MAST), and errors spread downstream before any-
+onenotices.
+• Current practice: Failures are diagnosed after a run ends, caught by security monitors
+aimedatadversarialthreats,orfixedbyredesigningthepipeline.
+• Gap: Among the systems reviewed, none combines real time detection, MAST defined
+failure modes, and in place correction of organic coordination failures without changing
+thepipeline.
+• This research: Builds MARC, a three tier monitor for Task Derailment, Information
+Withholding,andReasoningActionMismatch. ItiscomparedwithagenericLLMjudge,
+non LLM heuristics, and blind resampling, measuring precision, recall, F1, Detection
+Offset,tasksuccess,andTaskDegradationRate.
+2 Research Problem and Objectives
+2.1 ResearchProblemStatement
+Multi-agentLLMsystemsfailin41%to86.7%ofrunsintheframeworksstudiedbyCemrietal.
+(2025), and inter-agent misalignment accounts for 32.3% of the annotated failures. Existing
+work either diagnoses these failures after a run has ended (Cemri et al., 2025; Zhang, Yin,
+Zhang, Liu, Han, Zhang, Li, Wang, Wang, Chen and Wu, 2025), targets adversarial threats
+rather than organic coordination failures (He et al., 2025; Venkatesh et al., 2026), or requires
+rebuildingthepipeline(Maoetal.,2025). Theresearchproblemistherefore:
+Howthreeorganic,contentlevelinter-agentfailures(taskderailment,informationwithholding,
+IRPProposal 5
+and reasoning action mismatch) can be detected and corrected during live execution without
+redesigningthepipeline.
+2.2 ResearchQuestions
+• RQ1(Detection): Howaccurately(precision,recall,F1)andhowearly(DetectionOffset
+on a human annotated gold subset) can MARC detect FM-2.3, FM-2.4, and FM-2.6 in
+recordedMASTDatatraces?
+• RQ2 (Specificity): To what extent do MARC’s mode specific detectors achieve higher
+precision and a lower false positive rate than a single generic LLM judge using the same
+backbonemodel?
+• RQ3 (Correction and Cost): In a small scale, exploratory live pipeline, what is the
+observedeffectoffailurespecificCorrectionPromptsontasksuccesscomparedwithun-
+monitored, self verification, and blind resampling baselines, and what Task Degradation
+Rateandperhandofflatencydotheyintroduce?
+2.3 ResearchObjectives
+• RO1: Tomeasureprecision,recall,F1,andDetectionOffsetusingstratifiedcrossvalida-
+tion,validatedagainstahumanannotatedgoldsubset. (RQ1)
+• RO2: To compare MARC with a same backbone generic LLM judge, non LLM heuris-
+tics,andtierablationsonprecisionandfalsepositiverate. (RQ2)
+• RO3: To assess task success, Task Degradation Rate, and latency overhead against un-
+monitored, self verification, and blind resampling baselines in a small live experiment.
+(RQ3)
+3 Literature Review
+3.1 TheoreticalBackground
+The foundational MAST framework (Cemri et al., 2025) was developed through Grounded
+Theory analysis of 150 traces, with high human inter annotator agreement (κ = 0.88), and
+later scaled to the 1,642 trace MAST Data corpus using an LLM annotator validated against
+human experts. Because most MAST Data labels are therefore LLM generated, they are a
+silver standard whose noise limits any evaluation against them. Cemri et al. also report that
+inter-agent failures are not solved by stronger base models alone, as they arise largely from
+systemdesignandcoordinationdynamics. Hanetal.(Hanetal.,2026)identifytaskallocation,
+memory management, and layered context management as open challenges, and Hammond et
+al.(Hammondetal.,2025)placecoordinationfailureswithinabroadertaxonomyofmulti-agent
+IRPProposal 6
+risks. Wang et al. (Wang, Zhang, Wu, Cai, Liu, Sun, Dong, Zheng, Duan, Yin and Zhu, 2026)
+argue that judgingagents only by finalanswer correctness leaves a process level accountability
+gap, and Bisconti et al. (Bisconti et al., 2025) show, through their Emergent Systemic Risk
+Horizonframework,thatsystemlevelinstabilitycanariseevenwheneveryagentisindividually
+aligned. Liu et al. (Liu et al., 2024) survey LLM alignment evaluation, a single model baseline
+thatthesemulti-agentperspectivesextend.
+3.2 PreviousStudies
+3.2.1 PostHocDiagnosisandAttribution
+Table 1 summarises the key previous studies. Post hoc diagnosis tools analyse failures only
+after a run ends: the best method on Who&When reaches 14.2% step level accuracy (Zhang,
+Yin,Zhang,Liu,Han,Zhang,Li,Wang,Wang,ChenandWu,2025),andlaterbenchmarksand
+tracers extend attribution without making it preventive (Liu et al., 2026; Zhang, Wang, Chen,
+Zhou,WangandYan,2025).
+3.2.2 RepairandRecoveryMethods
+RepairmethodssuchasCausalFlow(Bonagirietal.,2026)andSentry(Jietal.,2026)improve
+recovery or diagnosis in single agent, tool using settings rather than for errors between agents.
+Closer to the present setting, AgentFixer (Mulian et al., 2026) validates multi-agent executions
+and even includes a reasoning action mismatch detector, but it operates post hoc on execution
+logs and recommends fixes to developers rather than intercepting and correcting the failing
+agent during live execution. Dubey (Dubey, 2026) reports recovering 45% of detected failures,
+versus16%foraresamplingcontrol,byrollingbackandrerunningtheepisode;thisisaruntime
+recoverymethod,anditsresamplingcontrolmotivatestheblindresamplingbaselineusedhere.
+3.2.3 RuntimeMonitoringinMulti-AgentSystems
+Runtime monitors for multi-agent systems have different goals. TARV (Patel, 2026) computes
+trust scores, while LumiMAS (Solomon et al., 2026) detects anomalies for observability. Res-
+onAct (Chintada et al., 2026) injects remediation from operational metrics but reports false
+positive rates up to 72.97%. MASC (Shen et al., 2026) corrects steps via an unsupervised em-
+bedding anomaly score that does not name the failure mode. An Inspector agent recovered up
+to 96.4% of injected faults (Huang et al., 2025), but these are simulated, not organic, so this
+is weak evidence for message level correction. Because LLMs struggle to self correct without
+externalfeedback(Huangetal.,2024),MARCusesanexternalmonitorandtreatsselfverifica-
+tionasabaseline. Finally,localmonitorscannotdetectharmsplitacrossbenignfragments(Hu
+andWang,2026),anadversarialsettingdistinctfromorganicfailures.
+IRPProposal 7
+3.2.4 DesignTimeProtocolsandObservability
+Design time systems such as SEMAP (Mao et al., 2025) reduce failures by up to 69.6% but
+require building on a protocol layer, fault injection frameworks such as MAS-FIRE (Jia et al.,
+2026)evaluatereliabilitywithoutcorrection,andtrainingbasedoptimisationsuchasOptima(Chen
+et al., 2025) requires parameter updates. AgentOps surveys frame monitoring, anomaly detec-
+tion,rootcauseanalysis,andresolutionastheoperationallifecycle(Wangetal.,2025).
+Table1: Summaryofpreviousstudiesandtheirlimitationsrelative
+toMARC
+Study Approach KeyResult Limitationvs.MARC
+1. PostHocDiagnosisandAttribution
+Zhang, Yin, Who&When: attribution 14.2% step level accu- Posthoc;nointervention
+Zhang, Liu, of responsible agent and racy(bestmethod)
+Han, Zhang, step
+Li, Wang,
+Wang, Chen
+andWu(2025)
+Deshpande TRAIL: trace debugging Bestmodelscores11% Posthocbenchmark
+etal.(2025) benchmark, 148 anno-
+tatedtraces
+2. SingleAgentRepairandRecovery
+Bonagiri et al. CausalFlow: counterfac- Validated minimal re- Single agent; reexecutes
+(2026) tualsteprepair pairsacrossbenchmarks latersteps
+Jietal.(2026) Sentry: external layer Beats the strongest run- Single agent tool use;
+with retrieved recovery time baseline by 37% on notMASTmodes
+lessons average
+3. RuntimeMonitoringinMulti-AgentSystems
+Patel(2026) TARV: middleware scor- High precision trust vi- Trust scores; not tied to
+ingfourtrustdimensions olation detection; fewer MASTmodes
+cascadingfailures
+Chintada et al. ResonAct: external con- Up to +10.00pp comple- Operational signals, not
+(2026) trol plane using opera- tion;falsepositiverateup content level MAST
+tionalmetrics to72.97% modes
+Shen et al. MASC:unsupervisedstep Up to 7.8% ROC AUC Anomaly score does not
+(2026) anomalyscoringpluscor- gainonWho&When namethefailure
+rectionagent
+Dubey(2026) Rollback and rerun of 45% of detected failures Rolls back and reruns
+the episode after detected recovered vs. 16% for a rather than correcting in
+failure resamplingcontrol place
+4. DesignTimeProtocolsandObservability
+IRPProposal 8
+Study Approach KeyResult Limitationvs.MARC
+Mao et al. SEMAP: protocol layer Up to 69.6% fewer fail- Requiresbuildingonthe
+(2025) contractsonGoogleA2A ures protocol
+Zheng et al. AgentSight: eBPFbound- Under3%overhead Observabilityonly
+(2025) arytracing
+3.3 ResearchGaps
+Table 2 compares the closest systems on five dimensions: runtime operation, active correction,
+organic failure targeting, use of MAST defined failure modes as detection targets or evaluation
+basis,andpluggabledeployment. Threepatternsstandout. Posthocwork(MAST(Cemrietal.,
+2025)andattributionmethods(Zhang,Yin,Zhang,Liu,Han,Zhang,Li,Wang,Wang,Chenand
+Wu, 2025; Liu et al., 2026; Zhang, Wang, Chen, Zhou, Wang and Yan, 2025)) and design time
+protocols (SEMAP (Mao et al., 2025)) cannot correct a live pipeline. Several runtime monitors
+arebuiltaroundsecuritythreatmodels(SentinelAgent(Heetal.,2025),CASPIAN(Venkatesh
+et al., 2026), TrinityGuard (Wang, Zeng, Wei, Jin, Zhou, Li, Yang, Qu, Xu and Hu, 2026),
+andtheSentinelAgentsarchitecture(GosmarandDahl,2025)),andCASPIANdetectswithout
+correcting. The closest systems, MASC (Shen et al., 2026) and ResonAct (Chintada et al.,
+2026),operateatruntime,correct,targetorganicfailures,andattachwithoutmodifyingagents,
+but they detect through an unsupervised anomaly score and operational metrics respectively,
+rather than through MAST defined content level failure modes. AgentFixer (Mulian et al.,
+2026)includesareasoningactionmismatchdetector,whichoverlapswithFM-2.6,butitispost
+hocanddoesnotcorrectduringexecution.
+Amongthesystemsreviewed,nonecombinesallfiveproperties(Wangetal.,2025;Zhangetal.,
+2026). Thegapthisprojectaddressesisthereforefailuremodespecificdetectionandcorrection
+groundedinMAST,builtonanotherwisepluggableruntimedesign.
+IRPProposal 9
+Table2: Comparisonoftheproposedapproachwithclosestrelatedwork
+System Runtime Corrects Organic MASTbased Pluggable
+MAST(Cemrietal.,2025) × × ✓ ✓ –
+SEMAP(Maoetal.,2025) × × ✓ ✓ ×
+Barbi(Barbietal.,2025) ✓ ✓ ✓ × ◦
+SentinelAgent(Heetal.,2025) ✓ ✓ ◦ × ✓
+SCF(Acharya,2026) ✓ ✓ ✓ × ◦
+CASPIAN(Venkateshetal.,2026) ✓ × × × ◦
+TARV(Patel,2026) ✓ ◦ ✓ × ✓
+AgentFixer(Mulianetal.,2026) × ◦ ✓ ◦ ✓
+Dubey(Dubey,2026) ✓ ✓ ◦ × ◦
+MASC(Shenetal.,2026) ✓ ✓ ✓ × ✓
+ResonAct(Chintadaetal.,2026) ✓ ✓ ✓ × ✓
+MARC(proposed) ✓ ✓ ✓ ✓ ✓
+✓=yes;◦=partialornotstatedinthesource;×=no;–=notapplicable. “MASTbased”meansMASTdefined
+failuremodesarethedetectiontargetorevaluationbasis
+3.4 Summary
+The literature shows that inter-agent misalignment is a substantial, well characterised cause
+of MAS failure (32.3% of annotated failures in MAST); that diagnosing failures after the fact
+cannot rescue a live run; and that existing runtime monitors with correction detect through
+generic anomaly scores or operational metrics, or target adversarial threats, rather than MAST
+defined failure modes. MARC addresses this by detecting three organic failure modes at the
+contentlevelandcorrectingtheminplace,whiletestingratherthanassumingthatthisspecificity
+andpromptlevelcorrectionhelp.
+4 Theoretical Framework
+4.1 SystemModel
+Theprojectmodelsamulti-agentsystem(MAS)asapoolofspecialisedagentsP = {a ,...,a }.
+1 k
+An execution trace τ = (m ,...,m ) is a time ordered sequence of messages, and a speaker
+1 T
+function ϕ(t) ∈ P identifies the agent active at turn t. Separating the turn index from agent
+identity allows agents to speak repeatedly, as in cyclic frameworks. The active agent produces
+IRPProposal 10
+messagem fromtheprecedinghistoryH andtheinitialtaskgoals :
+t t 0
+m = a (H ,s ) (1)
+t ϕ(t) t 0
+Thepipelinesucceedsiftheterminalmessagem satisfiesthetaskspecificationT .
+T
+4.2 CoordinationDecayandTargetFailureModes
+Within this model, coordination decay is a gradual divergence from correct inter-agent be-
+haviour that, if uncorrected, leads to task failure. It is distinct from adversarial attacks and
+from single agent hallucination. The framework targets three MAST defined organic modes:
+Task Derailment (FM-2.3), where m is semantically inconsistent with s despite the agent
+t 0
+having access to it; Information Withholding (FM-2.4), where an agent omits input infor-
+mation that a downstream agent needs; and Reasoning Action Mismatch (FM-2.6), where an
+agent’s stated reasoning and its produced action are logically inconsistent. Task goal consis-
+tency, the basis of the FM-2.3 detector, relates to work on verifying task utility against goal
+derivedcriteria(Arabzadehetal.,2024).
+4.3 DetectionandCorrectionTasks
+Two tasks follow. Detection: at each turn t, decide whether m shows symptoms of FM-
+t
+2.3, FM-2.4, or FM-2.6 before it reaches the next agent. Correction: if a failure is detected,
+construct a Correction Prompt p for agent a so that the regenerated message m′ lowers
+t ϕ(t) t
+the probability of downstream task failure, following conditional correction designs (Park and
+Kwon,n.d.). Framingtheproblemasdetectthencorrect,ratherthandetectthenalert,separates
+thisworkfromalertonlymonitorsreviewedinSection3.
+5 Research Methodology
+5.1 ResearchDesign
+The project uses two experiments. Experiment 1 replays recorded MAST Data traces through
+MARCtoanswerRQ1(detectionaccuracyandtiming)andRQ2(modespecificversusgeneric
+detection). Experiment 2 deploys MARC in a live pipeline to answer RQ3 (correction benefit
+and cost). As shown in Figure 1, each message passes through three gated tiers. Tier 1 scores
+embeddingsimilaritybetweenthemessageandthetaskgoal(all-MiniLM-L6-v2(Reimersand
+Gurevych, 2019)) to flag Task Derailment. Tier 2 checks whether task relevant entities in the
+input reappear in the output, as a proxy for Information Withholding. Tier 3, an LLM judge,
+handlesReasoningActionMismatchandconfirmsearlierflags. ItrunsonlywhenTier1orTier
+2deviatesfrombaseline,ortheturncontainsexplicitreasoning.
+IRPProposal 11
+Messagem
+t sameagent,
+fromagenta norollback
+ϕ(t)
+Tier1
+Embeddingsimilaritytogoals
+0
+(TaskDerailment)
+Tier2
+Entitycoverageinput→output
+(InformationWithholding)
+FlagfromTier1/2
+no Passtonextagent
+orexplicitreasoning?
+yes
+Tier3
+LLMjudge
+(Reasoning-ActionMismatch
+andconfirmationofflags)
+Failureconfirmed? no Passtonextagent
+yes
+CorrectionPromptp
+t
+Agenta regeneratesm′
+ϕ(t) t
+Correctedmessagem′
+t
+continuespipeline
+Figure 1: The three-tier gated MARC pipeline. Each message m is screened by Tier 1 (em-
+t
+bedding similarity for Task Derailment) and Tier 2 (entity coverage for Information Withhold-
+ing). Tier 3, an LLM judge, runs only when an earlier tier flags the message or the turn con-
+tains explicit reasoning, and handles Reasoning–Action Mismatch plus confirmation of earlier
+flags. ConfirmedfailurestriggeraCorrectionPromptp ;thesameagentregeneratesm′ andthe
+t t
+pipelinecontinueswithoutrollback. Non-flaggedmessagespassdirectlytothenextagent.
+IRPProposal 12
+5.2 DataCollectionMethods
+Experiment1usesMASTData(Cemrietal.,2025). Afterremovingcrashtraces,1,125unique
+tracesremain: 405failurefreeand720withatleastonetargetmode(24withFM-2.4). Because
+FM-2.4israre,evaluationusesfivefoldstratifiedcrossvalidationattracelevel,withthresholds
+tunedontrainingfoldsonly.
+Because most labels are LLM generated, the author will reannotate a gold subset of 64 traces
+(24FM-2.4,20FM-2.3,20FM-2.6)plusfailurefreetraces,recordingeachfailure’sonsetturn.
+Goldlabelsareusedforevaluationonly,andasecondannotatorlabelsasubsettoreportCohen’s
+κ.
+Experiment 2 builds a 2–3 agent AutoGen pipeline (Wu et al., 2023) with a 4 bit quantised
+LLaMA-3-8B or Qwen-7B model on a free Kaggle T4 GPU. After a pilot checks baseline
+success, 20–30 math (Li et al., 2024) and small programming tasks run under four conditions:
+no monitoring, self verification, blind resampling, and MARC active. Fault injection ensures
+thattargetfailuresoccur.
+5.3 DataAnalysisTechniques
+Experiment1reportsprecision,recall,F1,falsepositiverate,andalertsper100turns,with95%
+bootstrap confidence intervals. Trace level results against silver labels are kept separate from
+turn level results on the gold subset. Detection Offset is ∆t = t − t , where positive
+onset MARC
+means early detection. Baselines are no monitoring, self verification (Weng et al., 2023), a
+generic LLM critic with the same backbone as Tier 3, and non LLM heuristics such as loop
+detection. Ablationstesteachtier.
+Experiment 2 reports task success, recovery rate, Task Degradation Rate (tasks that failed only
+after correction), latency per handoff, and a Recovery vs Disruption Ratio (above 1 means net
+benefit),usingpairedtestsonmatchedtasks.
+5.4 MethodologyJustification
+Tracelevelcrossvalidationgivesmoreusableestimatesthanasinglesmallsplitwhenpositives
+are rare. LLM judges show position, verbosity, and self enhancement biases (Zheng et al.,
+2023), and MARC and the silver labels are both LLM based, so agreement with silver labels
+alone may only show two LLMs agreeing. The gold subset checks this. The generic critic
+baseline tests whether mode specific detectors are more precise than a broad one, and blind
+resampling separates the Correction Prompt’s effect from resampling alone. Many failures of a
+small model are capability failures that coordination correction cannot fix, so Experiment 2 is
+exploratoryandExperiment1carriesthestatisticalweight.
+IRPProposal 13
+6 Expected Contributions
+Thisprojectisexpectedtomaketwomaincontributions.
+AcademicContributions
+• RuntimeextensionofMAST.ItextendsMASTfromaposthocdiagnostictaxonomyto
+a runtime detect and correct objective for three organic failure modes, and tests whether
+modespecific,lightweightdetectorsoutperformasinglegenericLLMcritic.
+• Onset annotated dataset. MAST Data records which failure modes occur but not the
+turn at which each begins, so the author will annotate onset turns under a documented
+protocol, with a second annotator checking reliability on a subset. This lets researchers
+measure how early a monitor detects a failure. Together with the gold standard reanno-
+tation procedure for auditing LLM based monitors against LLM generated labels, these
+annotationscanbereusedbyothers,subjecttothedataset’slicence.
+• Empirical evidence. It reports detection accuracy, timing, recovery rate, and the cost of
+false positive corrections, whether positive or negative, which can inform the design of
+lightweightruntimesafeguardsformultiagentLLMsystems.
+Practical Contributions Practically, the project delivers a middleware design that attaches to
+anexistingmultiagentpipelinewithoutmodifyingitsagents,demonstratedononeframework,
+with reported measurements of its latency and false alarm cost. Unlike MASC and ResonAct,
+which also correct at runtime, MARC grounds detection and correction in specific MAST fail-
+uremodes(Table2). Thefindingsarelimitedbythesmallliveexperimentandsingleframework
+implementation,andareintendedasafoundationforlargerstudies.
+7 Timeline
+The project follows a 40 week schedule structured into seven phases. The literature phase
+is completed with this proposal, and the remaining phases are planned, concluding with final
+submission at the end of Week 40 (Table 3). Gold annotation runs in parallel with the data
+pipeline and the MARC build because it is a large, slow task, and must finish before the held
+out evaluation begins. Key tasks within the Experiment 1 phase are: (i) the held out evaluation
+with precision, recall, F1, false positive rate, alerts per 100 turns, and Detection Offset; (ii)
+tier ablations and comparison against the generic LLM critic and non LLM heuristics; and (iii)
+error analysis on missed detections. Key tasks within the Experiment 2 phase are: (i) building
+the live pipeline and fault injection; (ii) running the four conditions with repeats and labelling
+each intervention as justified, neutral, or harmful; and (iii) computing Task Degradation Rate,
+recoveryrate,andlatencyoverhead.
+IRPProposal 14
+Table3: Projectphasesandmilestoneschedule
+Phase FocusArea Weeks Status KeyDeliverables
+Literature and Theory and 1–6 Complete Literature review; research
+Scoping Foundations questions and gap analysis;
+projectproposal
+CorpusandData Data Engineer- 4–10 Inprogress MAST Data filtered to the
+Pipeline ing 1,125 trace corpus; validated
+trace parser; frozen stratified
+folds; onset annotation proto-
+col;datasetlicencecheck
+GoldAnnotation Human Annota- 7–20 Planned Onsetannotatedgoldsubset,la-
+tion belled blind to MARC outputs;
+secondannotatoragreement
+MARCBuild Implementation 11–20 Planned Three tier MARC prototype;
+gating logic; baselines and
+heuristics; thresholds tuned on
+trainingfolds;Experiment2pi-
+lottocheckbaselinesuccess
+Experiment1 Detection and 21–26 Planned Held out evaluation; tier abla-
+Specificity tions; comparison with generic
+LLMcriticandheuristics;error
+analysis
+Experiment2 Correction and 27–34 Planned Live 2–3 agent pipeline; Cor-
+Cost rectionPromptEngine;faultin-
+jection;fourconditionrunswith
+repeats;TaskDegradationRate,
+recovery rate, and latency re-
+sults
+Write-up Evaluation and 35–40 Planned Consolidated results; discus-
+Report sion and limitations; supervisor
+review and revisions; final re-
+port
+IRPProposal 15
+8 References
+Acharya, V. (2026), ‘Semantic Consensus: Process-Aware Conflict Detection and Resolution
+forEnterpriseMulti-AgentLLMSystems’.
+URL:https://arxiv.org/abs/2604.16339v1
+Al-Masri,E.(2026),‘QuantifyingDivergenceinInter-LLMCommunicationThroughAPIRe-
+trievalandRanking’.
+URL:https://arxiv.org/abs/2604.22760v1
+Annapureddy, S. (2026), ‘PRIMA: Operational Patterns for Resilient Multi-Agent Research
+withVerifiableIdentityandConvergentFeedback’. VersionNumber: 1.
+URL:https://arxiv.org/abs/2605.24775
+Arabzadeh, N., Huo, S., Mehta, N., Wu, Q., Wang, C., Awadallah, A. H., Clarke, C. L. A.
+andKiseleva,J.(2024),AssessingandVerifyingTaskUtilityinLLM-PoweredApplications,
+in Y. Al-Onaizan, M. Bansal and Y.-N. Chen, eds, ‘Proceedings of the 2024 Conference on
+Empirical Methods in Natural Language Processing’, Association for Computational Lin-
+guistics,Miami,Florida,USA,pp.21868–21888.
+URL:https://aclanthology.org/2024.emnlp-main.1219/
+Barbi, O., Yoran, O. and Geva, M. (2025), ‘Preventing Rogue Agents Improves Multi-Agent
+Collaboration’. arXiv:2502.05986[cs.CL].
+URL:http://arxiv.org/abs/2502.05986
+Bisconti,P.,Galisai,M.,Pierucci,F.,Bracale,M.andPrandi,M.(2025),‘BeyondSingle-Agent
+Safety: ATaxonomyofRisksinLLM-to-LLMInteractions’. arXiv:2512.02682[cs.MA].
+URL:http://arxiv.org/abs/2512.02682
+Bonagiri,A.,Borkar,D.,Anderias,G.J.,Rafatirad,S.andHomayoun,H.(2026),‘CausalFlow:
+Causal Attribution and Counterfactual Repair for LLM Agent Failures’. arXiv:2605.25338
+[cs.LG].
+URL:http://arxiv.org/abs/2605.25338
+Cemri, M., Pan, M. Z., Yang, S., Agrawal, L. A., Chopra, B., Tiwari, R., Keutzer, K.,
+Parameswaran, A., Klein, D., Ramchandran, K., Zaharia, M., Gonzalez, J. E. and Stoica,
+I.(2025),‘WhyDoMulti-AgentLLMSystemsFail?’. arXiv:2503.13657[cs.AI].
+URL:http://arxiv.org/abs/2503.13657
+Chen, W., Yuan, J., Qian, C., Yang, C., Liu, Z. and Sun, M. (2025), Optima: Optimizing
+Effectiveness and Efficiency for LLM-Based Multi-Agent System, in W. Che, J. Nabende,
+E. Shutova and M. T. Pilehvar, eds, ‘Findings of the Association for Computational Linguis-
+IRPProposal 16
+tics: ACL 2025’, Association for Computational Linguistics, Vienna, Austria, pp. 11534–
+11557.
+URL:https://aclanthology.org/2025.findings-acl.601/
+Chintada, T., Gantayat, N., Romil, I., Sindhgatta, R., Soni, S. and Mehta, S. (2026), ‘Reson-
+Act: Streaming Metrics for Runtime Diagnosis and Self-Healing in Multi-Agent Systems’.
+arXiv:2609.34701[cs.AI].
+URL:http://arxiv.org/abs/2609.34701
+Deshpande, D., Gangal, V., Mehta, H., Krishnan, J., Kannappan, A. and Qian, R. (2025),
+‘TRAIL:TraceReasoningandAgenticIssueLocalization’. arXiv:2505.08638[cs.AI].
+URL:http://arxiv.org/abs/2505.08638
+Dubey,S.(2026),‘Real-TimeDetectionandRepairofLLMAgentFailures’. arXiv:2608.02464
+[cs.AI].
+URL:http://arxiv.org/abs/2608.02464
+Fourney, A., Bansal, G., Mozannar, H., Tan, C., Salinas, E., Erkang, Zhu, Niedtner, F., Proeb-
+sting, G., Bassman, G., Gerrits, J., Alber, J., Chang, P., Loynd, R., West, R., Dibia, V.,
+Awadallah, A., Kamar, E., Hosn, R. and Amershi, S. (2024), ‘Magentic-One: A Generalist
+Multi-AgentSystemforSolvingComplexTasks’. arXiv:2411.04468[cs.AI].
+URL:http://arxiv.org/abs/2411.04468
+Gosmar, D. and Dahl, D. A. (2025), ‘Sentinel Agents for Secure and Trustworthy Agentic AI
+inMulti-AgentSystems’. VersionNumber: 1.
+URL:https://arxiv.org/abs/2509.14956
+Hammond, L., Chan, A., Clifton, J., Hoelscher-Obermaier, J., Khan, A., McLean, E., Smith,
+C., Barfuss, W., Foerster, J., Gavencˇiak, T., Han, T. A., Hughes, E., Kovaˇrík, V., Kulveit,
+J., Leibo, J. Z., Oesterheld, C., Witt, C. S. d., Shah, N., Wellman, M., Bova, P., Cimpeanu,
+T., Ezell, C., Feuillade-Montixi, Q., Franklin, M., Kran, E., Krawczuk, I., Lamparth, M.,
+Lauffer, N., Meinke, A., Motwani, S., Reuel, A., Conitzer, V., Dennis, M., Gabriel, I.,
+Gleave, A., Hadfield, G., Haghtalab, N., Kasirzadeh, A., Krier, S., Larson, K., Lehman,
+J., Parkes, D. C., Piliouras, G. and Rahwan, I. (2025), ‘Multi-Agent Risks from Advanced
+AI’. arXiv:2502.14143[cs.MA].
+URL:http://arxiv.org/abs/2502.14143
+Han, S., Zhang, Q., Jin, W. and Xu, Z. (2026), ‘LLM Multi-Agent Systems: Challenges and
+OpenProblems’. arXiv:2402.03578[cs.MA].
+URL:http://arxiv.org/abs/2402.03578
+He, X.,Wu, D.,Zhai, Y.and Sun,K. (2025),‘SentinelAgent: Graph-based AnomalyDetection
+inMulti-AgentSystems’. arXiv:2505.24201[cs.AI].
+URL:http://arxiv.org/abs/2505.24201
+IRPProposal 17
+Hu, Y. and Wang, R. (2026), ‘When Local Monitors Miss Compositional Harm: Diagnosing
+DistributedBackdoorsinMulti-AgentSystems’. arXiv:2607.11751[cs.CR].
+URL:http://arxiv.org/abs/2607.11751
+Huang, J., Chen, X., Mishra, S., Zheng, H. S., Yu, A. W., Song, X. and Zhou, D. (2024),
+‘LARGELANGUAGEMODELSCANNOTSELF-CORRECTREASONINGYET’.
+Huang, J.-t., Zhou, J., Jin, T., Zhou, X., Chen, Z., Wang, W., Yuan, Y., Lyu, M. R. and Sap, M.
+(2025), ‘On the Resilience of LLM-Based Multi-Agent Collaboration with Faulty Agents’.
+arXiv:2408.00989[cs.AI].
+URL:http://arxiv.org/abs/2408.00989
+Ji, C., Lu, A., Zhang, Q. and Olukotun, K. (2026), ‘Sentry: Learning to Recover from LLM
+AgentFailuresatTestTime’. arXiv:2610.02994[cs.LG].
+URL:http://arxiv.org/abs/2610.02994
+Jia, J., Deng, Z., Chen, Z., Wang, Y. and Zheng, Z. (2026), ‘MAS-FIRE: Fault Injection and
+ReliabilityEvaluationforLLM-BasedMulti-AgentSystems’. VersionNumber: 1.
+URL:https://arxiv.org/abs/2602.19843
+Li, J., Yilmaz, E., Chen, B. and Le, T. (2026), Towards Self-Improving Error Diagnosis in
+Multi-AgentSystems,inM.Liakata,V.P.Moreira,J.ZhangandD.Jurgens,eds,‘Findingsof
+the Association for Computational Linguistics: ACL 2026’, Association for Computational
+Linguistics,SanDiego,California,UnitedStates,pp.2063–2077.
+URL:https://aclanthology.org/2026.findings-acl.98/
+Li, Q., Cui, L., Zhao, X., Kong, L. and Bi, W. (2024), GSM-Plus: A Comprehensive Bench-
+markforEvaluatingtheRobustnessofLLMsasMathematicalProblemSolvers,inL.-W.Ku,
+A. Martins and V. Srikumar, eds, ‘Proceedings of the 62nd Annual Meeting of the Associa-
+tionforComputationalLinguistics(Volume1: LongPapers)’,AssociationforComputational
+Linguistics,Bangkok,Thailand,pp.2961–2984.
+URL:https://aclanthology.org/2024.acl-long.163/
+Lin, S., Wang, C., Qian, P., Kong, D., Li, M., Li, Y. and Wang, X. (2026), Before Agents
+Speak: Pre-hocFailureRiskInferenceinMulti-AgentSystems.
+URL:https://www.semanticscholar.org/paper/df1e9ffff1a2d7865b22c7445407ee15dce61854
+Liu, J., Xi, H., Zhang, S., Zeng, Y., Yue, T., Wang, C., Kang, J., Wu, Q. and Wang, H. (2026),
+‘Who&When Pro: Can LLMs Really Attribute Failures in AI Agents?’. arXiv:2607.09996
+[cs.AI]version: 1.
+URL:http://arxiv.org/abs/2607.09996
+Liu, Y., Yao, Y., Ton, J.-F., Zhang, X., Guo, R., Cheng, H., Klochkov, Y., Taufiq, M. F. and
+Li, H. (2024), ‘Trustworthy LLMs: a Survey and Guideline for Evaluating Large Language
+IRPProposal 18
+Models’Alignment’. arXiv:2308.05374[cs.AI].
+URL:http://arxiv.org/abs/2308.05374
+Mao,Z.,Keung,J.,Zhang,F.,Liu,S.,Wang,Y.andLi,J.(2025),‘TowardsEngineeringMulti-
+AgentLLMs: AProtocol-DrivenApproach’. arXiv:2510.12120[cs.SE].
+URL:http://arxiv.org/abs/2510.12120
+Mulian,H.,Zeltyn,S.,Levy,I.,Galanti,L.,Yaeli,A.andShlomov,S.(2026),AgentFixer: From
+Failure Detection to Fix Recommendations in Agentic Systems, in ‘Proceedings of the 2026
+International Workshop on Agentic Engineering’, AGENT ’26, Association for Computing
+Machinery,NewYork,NY,USA,pp.96–103.
+URL:https://dl.acm.org/doi/10.1145/3786167.3788427
+Park, D., Moon, H. and Ryu, S. (2026), ‘A self-correcting multi-agent LLM framework for
+language-basedphysicssimulationandexplanation’,npjArtificialIntelligence2(1),10.
+URL:https://www.nature.com/articles/s44387-025-00057-z
+Park, H. and Kwon, M. (n.d.), ‘Player–Coach Teamwork: Multi-agent Collaboration for Im-
+provingLLMReasoning’.
+Patel,T.P.(2026),Trust-AwareRuntimeVerificationforAutonomousLLMAgentSystems,in
+‘2026 International Conference on Artificial Intelligence, Systems, and Emerging Technolo-
+gies(ICAISET)’,pp.1–6.
+URL:https://ieeexplore.ieee.org/document/11541707/
+Perrow, C. (1984), Normal Accidents: Living with High-Risk Technologies, Basic Books, New
+York.
+Qian, C., Liu, W., Liu, H., Chen, N., Dang, Y., Li, J., Yang, C., Chen, W., Su, Y., Cong, X.,
+Xu, J., Li, D., Liu, Z. and Sun, M. (2024), ChatDev: Communicative Agents for Software
+Development, in L.-W. Ku, A. Martins and V. Srikumar, eds, ‘Proceedings of the 62nd An-
+nual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)’,
+AssociationforComputationalLinguistics,Bangkok,Thailand,pp.15174–15186.
+URL:https://aclanthology.org/2024.acl-long.810/
+Raza, S., Sapkota, R., Karkee, M. and Emmanouilidis, C. (2025), ‘TRiSM for Agentic AI:
+A Review of Trust, Risk, and Security Management in LLM-based Agentic Multi-Agent
+Systems’. arXiv:2506.04133[cs.AI].
+URL:http://arxiv.org/abs/2506.04133
+Reimers, N. and Gurevych, I. (2019), Sentence-BERT: Sentence Embeddings using Siamese
+BERT-Networks,inK.Inui,J.Jiang,V.NgandX.Wan,eds,‘Proceedingsofthe2019Con-
+ferenceonEmpiricalMethodsinNaturalLanguageProcessingandthe9thInternationalJoint
+ConferenceonNaturalLanguageProcessing(EMNLP-IJCNLP)’,AssociationforComputa-
+IRPProposal 19
+tionalLinguistics,HongKong,China,pp.3982–3992.
+URL:https://aclanthology.org/D19-1410/
+Roberts, K. H. (1989), ‘New challenges in organizational research: high reliability organiza-
+tions’,IndustrialCrisisQuarterly3(2),111–125.
+URL:https://journals.sagepub.com/doi/10.1177/108602668900300202
+Rochlin, G. I. (1996), ‘Reliable Organizations: Present Research and Future Directions’, Jour-
+nalofContingenciesandCrisisManagement4(2),55–59.
+URL:https://onlinelibrary.wiley.com/doi/10.1111/j.1468-5973.1996.tb00077.x
+Shen, X., Zhang, Q., Wang, S., Tan, Z., Zhao, X., Yao, L., Tadiparthi, V., Mahjoub, H. N.,
+MoradiPari,E.,Lee,K.andChen,T.(2026),MetacognitiveSelf-CorrectionforMulti-Agent
+System via Prototype-Guided Next-Execution Reconstruction, in M. Liakata, V. P. Moreira,
+J. Zhang and D. Jurgens, eds, ‘Findings of the Association for Computational Linguistics:
+ACL2026’,AssociationforComputationalLinguistics,SanDiego,California,UnitedStates,
+pp.23320–23337.
+URL:https://aclanthology.org/2026.findings-acl.1168/
+Solomon, R., Levi, Y. Y., Vaknin, L., Aizikovich, E., Baras, A., Ohana, E., Giloni, A.,
+Bose, S., Picardi, C., Elovici, Y. and Shabtai, A. (2026), ‘LumiMAS: A Comprehensive
+FrameworkforReal-TimeMonitoringandEnhancedObservabilityinMulti-AgentSystems’.
+arXiv:2508.12412[cs.CR].
+URL:http://arxiv.org/abs/2508.12412
+Vangalapat, T. and Shaikh, S. I. (2026), ‘Trustworthy Agentic AI: A Survey and Taxonomy of
+Secure Coordination and Hallucination Mitigation in Multi-Agent Large Language Model
+Systems’,InternationalJournalofInnovativeScienceandResearchTechnologyp.1660.
+URL: https://www.ijisrt.com/trustworthy-agentic-ai-a-survey-and-taxonomy-of-secure-
+coordination-and-hallucination-mitigation-in-multiagent-large-language-model-systems
+Venkatesh, K., Isbarov, J., Amin, S., Kantarcioglu, M. and Cui, J. (2026), ‘CASPIAN: On-
+line Detection and Attribution of Cascade Attacks in LLM Multi-Agent Systems via Cross-
+ChannelCausalMonitoring’. VersionNumber: 1.
+URL:https://arxiv.org/abs/2605.19240
+Wang, K., Zeng, B., Wei, Z., Jin, C., Zhou, H., Li, X., Yang, C., Qu, J., Xu, X. and Hu,
+X. (2026), ‘TrinityGuard: A Unified Framework for Safeguarding Multi-Agent Systems’.
+arXiv:2603.15408[cs.CR].
+URL:http://arxiv.org/abs/2603.15408
+Wang, Y., Zhang, J., Wu, Z., Cai, T., Liu, Z., Sun, Z., Dong, M., Zheng, M., Duan, Y., Yin,
+X. and Zhu, Y. (2026), ‘From Agent Traces to Trust: A Survey of Evidence Tracing and
+IRPProposal 20
+ExecutionProvenanceinLLMAgents’. arXiv:2606.04990[cs.CR].
+URL:http://arxiv.org/abs/2606.04990
+Wang, Z., Li, J., Zhou, Q., Si, H., Liu, Y., Li, J., Xie, G., Sun, F., Pei, D. and Pei, C. (2025), ‘A
+SurveyonAgentOps: Categorization,Challenges,andFutureDirections’. arXiv:2508.02121
+[cs.AI].
+URL:http://arxiv.org/abs/2508.02121
+Weng, Y., Zhu, M., Xia, F., Li, B., He, S., Liu, S., Sun, B., Liu, K. and Zhao, J. (2023), Large
+Language Models are Better Reasoners with Self-Verification, in H. Bouamor, J. Pino and
+K. Bali, eds, ‘Findings of the Association for Computational Linguistics: EMNLP 2023’,
+AssociationforComputationalLinguistics,Singapore,pp.2550–2575.
+URL:https://aclanthology.org/2023.findings-emnlp.167/
+Wu, Q., Bansal, G., Zhang, J., Wu, Y., Li, B., Zhu, E., Jiang, L., Zhang, X., Zhang, S., Liu,
+J., Awadallah, A. H., White, R. W., Burger, D. and Wang, C. (2023), ‘AutoGen: Enabling
+Next-GenLLMApplicationsviaMulti-AgentConversation’. arXiv:2308.08155[cs.AI].
+URL:http://arxiv.org/abs/2308.08155
+Zhang,C.,Li,Y.,Tian,Y.,Bachras,M.andJacobsen,H.-A.(2026),‘WhenAgenticExecutions
+Fail: DetectingandLocalizingRuntimeFaultsfromTelemetry’. arXiv:2608.14680[cs.AI].
+URL:http://arxiv.org/abs/2608.14680
+Zhang, G., Wang, J., Chen, J., Zhou, W., Wang, K. and Yan, S. (2025), ‘AgenTracer: Who Is
+InducingFailureintheLLMAgenticSystems?’. arXiv:2509.03312[cs.CL].
+URL:http://arxiv.org/abs/2509.03312
+Zhang, S., Yin, M., Zhang, J., Liu, J., Han, Z., Zhang, J., Li, B., Wang, C., Wang, H., Chen, Y.
+and Wu, Q. (2025), ‘Which Agent Causes Task Failures and When? On Automated Failure
+AttributionofLLMMulti-AgentSystems’. arXiv:2505.00212[cs.MA].
+URL:http://arxiv.org/abs/2505.00212
+Zheng, L., Chiang, W.-L., Sheng, Y., Zhuang, S., Wu, Z., Zhuang, Y., Lin, Z., Li, Z., Li, D.,
+Xing, E. P., Zhang, H., Gonzalez, J. E. and Stoica, I. (2023), ‘Judging LLM-as-a-Judge with
+MT-BenchandChatbotArena’. arXiv:2306.05685[cs.CL].
+URL:http://arxiv.org/abs/2306.05685
+Zheng, Y., Hu, Y., Yu, T. and Quinn, A. (2025), ‘AgentSight: System-Level Observability for
+AIAgentsUsingeBPF’. VersionNumber: 2.
+URL:https://arxiv.org/abs/2508.02736

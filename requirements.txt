@@ -1,0 +1,28 @@
+# MARC (Multi-Agent Realignment and Correction) Dependencies
+# Python >= 3.10 recommended
+
+# Tier 1: Embedding Similarity
+sentence-transformers>=2.2.0    # Embedding model: all-MiniLM-L6-v2
+
+# Core Data & Numerics
+numpy>=1.24.0
+scikit-learn>=1.3.0             # Stratification, cross-validation, evaluation metrics
+pandas>=2.0.0
+scipy>=1.10.0                   # Statistical tests & bootstrap confidence intervals
+
+# Tier 3: LLM Judge & Local Model Execution
+transformers>=4.40.0            # Model architectures & tokenizers
+bitsandbytes>=0.43.0            # 4-bit quantization
+accelerate>=0.30.0              # Efficient multi-device / CPU offloading
+
+# Experiment 2: Multi-Agent Environment
+pyautogen>=0.2.0                # AutoGen pipeline orchestration
+
+# Configuration & Utilities
+pyyaml>=6.0                     # YAML configuration parsing
+tqdm>=4.65.0                    # Progress tracking for batch runs
+
+# Visualization & Reporting
+matplotlib>=3.7.0
+seaborn>=0.12.0
+

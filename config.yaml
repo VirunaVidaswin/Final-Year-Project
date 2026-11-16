@@ -1,0 +1,30 @@
+# MARC Configuration File
+# Multi-Agent Realignment and Correction
+
+model:
+  tier1_embedder: "all-MiniLM-L6-v2"
+  tier3_judge: "meta-llama/Meta-Llama-3-8B-Instruct"  # Alternative: "Qwen/Qwen2.5-7B-Instruct"
+  quantization: "4bit"
+
+thresholds:
+  # Initial baseline parameters (tuned on dev split n=112)
+  theta_2_3: 0.40        # FM-2.3 Task Derailment cosine similarity threshold
+  theta_2_4: 0.50        # FM-2.4 Information Withholding entity coverage ratio
+  consecutive_limit: 2   # Number of consecutive below-threshold turns before alert
+
+experiment1:
+  dataset: "data/marc_thesis_dataset.jsonl"
+  gold_standard: "data/marc_gold_standard.jsonl"
+  gold_review_csv: "data/marc_gold_standard_review.csv"
+  dev_split: "dev"
+  test_split: "test"
+  bootstrap_iterations: 1000
+  random_seed: 42
+
+experiment2:
+  num_tasks: 25
+  task_sources: ["gsm8k", "humaneval_mini"]
+  conditions: ["no_monitor", "self_verify", "blind_resample", "marc_active"]
+  fault_injection_rate: 0.5   # 50% of tasks receive injected faults
+  max_correction_attempts: 1   # Max 1 correction attempt per intercepted turn
+

@@ -1,0 +1,270 @@
+MARC
+Multi-Agent Realignment and Correction
+Complete project guide: idea, architecture, implementation plan, record-keeping, and open questions
+
+How to use this document
+Sections 1 to 3: understand the idea and architecture (use for your introduction and viva).
+Sections 4 to 7: what to build, in order, with the details that usually go wrong.
+Sections 8 and 9: the two experiments, step by step, with metric definitions.
+Sections 10 and 11: repo layout and exactly what to record while you work.
+Sections 12 to 15: pitfalls, weekly tracker, questions for you, and thesis mapping.
+
+1. The project in plain language
+1.1 The problem
+Systems where several LLM agents pass work to each other (a planner, a coder, a reviewer, and so on) fail often: between 41% and 86.7% of runs across the frameworks studied in the MAST paper (Cemri et al., 2025). A large share of those failures are not a single model being weak. They are coordination breakdowns: one agent drifts away from the task, leaves out something the next agent needs, or says one thing and then does another. Because each agent's output becomes the next agent's input, the mistake spreads silently. Nothing crashes. The system just produces a wrong result at the end.
+1.2 The idea
+MARC is a small monitoring layer that sits between agents. After every turn it inspects the message before the next agent sees it. If it spots an early sign of one of three failure types, it sends a short, targeted Correction Prompt back to the agent that wrote the message and asks it to regenerate. Only the corrected message goes downstream. No agent is modified and the pipeline is not redesigned.
+Agent A  -->  [ MARC checks message ]  -->  Agent B
+                    |
+                    | failure detected?
+                    v
+        Correction Prompt --> Agent A regenerates --> corrected message --> Agent B
+
+1.3 The three failure modes, with examples
+
+1.4 What MARC is not
+Not a fix for all multi-agent failures. It targets three content-level modes only.
+Not a security tool. It targets organic mistakes, not prompt injection or collusion.
+Not a new framework. It attaches to an existing pipeline.
+1.5 Research questions and what answers them
+
+Chain of logic for your thesis: RQ1 shows detection works, RQ2 shows the specialised design is the right one, RQ3 shows acting on detections helps, RQ4 shows it does not cost too much. Experiment 1 carries the statistics. Experiment 2 is an exploratory proof of concept with 20 to 30 tasks.
+2. Scope and numbers
+
+Combined: 7.4% + 0.85% + 13.2% = 21.45% of all failures in MAST.
+Wording warning. 21.45% is the combined prevalence of the three modes. It is not a cap on how much task success MARC can improve, because failures are multi-label (fixing one mode does not guarantee the task passes). Call it a "prevalence ceiling" or "addressable share", never a performance guarantee.
+The other three FC2 modes (conversation resets, proceeding on unclarified assumptions, ignoring another agent's input) are out of scope because detecting them needs session-state or cross-turn suggestion tracking. State this once as future work.
+3. Architecture
+3.1 Formal model (keep notation consistent everywhere)
+Agent pool P = {a1, ..., ak}. Trace tau = (m1, ..., mT). Speaker function phi(t) gives the agent active at turn t, so agents can speak many times (cyclic frameworks).
+Message generation: m_t = a_phi(t)(H_t, s0), where H_t is the history so far and s0 is the original task goal.
+Detection: at each turn t, decide whether m_t shows FM-2.3, FM-2.4 or FM-2.6 before it reaches the next agent.
+Correction: if a failure is flagged, build a prompt p_t for the originating agent so that the regenerated m'_t lowers the chance of downstream failure.
+3.2 Three latency tiers
+
+3.3 In-place regeneration loop
+If a message is safe it is forwarded. If a failure is flagged, MARC blocks the message, sends the Correction Prompt to the originating agent, receives the regenerated message, re-checks it, and forwards it only if it passes (or if the retry cap is reached; see Section 7).
+3.4 Why middleware outside the framework
+Your proposal justifies this with Khan (2026, built-in approval gates do not give barrier semantics) and Ji et al. (2026, always-on warnings inside the agent's context erode performance). Keep MARC outside the agents' persistent context and trigger it only on a flag.
+Check before you cite. Several 2026 sources in your documents (arXiv IDs, the -18% figure, the 42.7% figure, dates) are beyond what I can verify. Open each paper and confirm the number, the ID and the date before submission. I noticed Khan is labelled August 2026 but the ID 2607 suggests July.
+
+4. Data: what you have and what to fix
+4.1 Your current corpus (from your notes)
+
+4.2 Issues to resolve before building anything
+
+4.3 The onset problem (the dataset has no turn-level failure start)
+You are right to be concerned. As far as I know, MAST-Data labels say which failure modes occur in a trace, not the turn where each one starts. Verify this by inspecting the raw JSON fields (list every key of one record, and look for step or turn indices inside the annotation or evidence text). If there is truly no onset, Detection Offset (t_annotated minus t_MARC) cannot be computed on the whole corpus. Here is how to handle it honestly.
+
+Recommendation: use A as the headline for RQ1's "how early" part, report B alongside it for the full test set, and drop C unless time remains. Reword RQ1 so that earliness is defined by your gold onset annotations, not by "MAST annotation".
+Onset annotation protocol (write this down before annotating)
+Definition: onset is the earliest turn in which an independent reader could point to a symptom of the failure in that message's content, not the turn where its consequence finally shows.
+Blind rule: annotate before you see any MARC output on that trace.
+Per trace and mode record: trace_id, mode, onset_turn, confidence (high/medium/low), evidence (short quote), notes, time spent.
+Ambiguous cases: if the symptom builds gradually, choose the first turn where you would have intervened, and mark confidence low.
+Reliability: re-annotate 10 traces after one to two weeks (test-retest). If a supervisor or classmate can annotate 15 traces independently, compute Cohen's kappa for presence and the mean absolute onset difference. [ASK] is a second annotator available?
+Clean traces: annotate the same way (no failure present) so that kappa and FPR on gold are defined.
+
+5. The trace parser
+You said you believe you need a parser. Yes: the raw logs from different frameworks are in different formats, and every detector needs the same clean input. This is the most bug-prone part of the project, so treat it as a proper module with tests.
+5.1 Output schema (standardised turn records)
+trace_id      str    unique id from MAST-Data
+framework     str    e.g. autogen / chatdev / metagpt / ...
+turn_id       int    0-based order in the conversation
+speaker       str    agent name as in the log
+role          str    normalised role (planner/coder/reviewer/system/user/tool)
+content       str    message text, cleaned
+is_goal       bool   True for the turn(s) that define the task s0
+has_cot       bool   explicit reasoning present (for the Tier 3 trigger)
+has_code      bool   code block present (affects embedding behaviour)
+n_tokens      int    token count (for truncation analysis)
+raw_span      tuple  (start, end) offsets in the raw log, for debugging
+
+Extra fields you will thank yourself for: raw_span (trace a bad parse back to the source), and the original multi-label annotation attached at trace level, not turn level.
+5.2 Build steps
+List the frameworks in your corpus and the count of traces for each. [ASK] which frameworks are in the 1,125?
+For each framework, read 3 raw traces fully by hand and write down the turn delimiter, speaker marker and how the task prompt appears.
+Write one parser function per framework behind a common interface, e.g. parse(raw) returns a list of turn records. Your notes say AST for AutoGen-style dictionary lists and regex lookaheads for ChatDev/MetaGPT console dumps; keep that, but never use eval on raw data (use ast.literal_eval).
+Decide how s0 is found per framework (first user message, a task field, or a prompt block) and record the rule.
+Add normalisation: strip ANSI codes, collapse repeated separators, keep code blocks intact, preserve speaker names.
+Run on the whole corpus; write failures to a parse_errors log instead of crashing.
+Validate (5.3) and only then freeze the output as a versioned file.
+5.3 Validation checklist
+☐  Parse success rate per framework (target: close to 100%; list the rest explicitly).
+☐  Turn count distribution per framework; flag traces with 0, 1 or suspiciously many turns.
+☐  Empty-content rate and duplicate-turn rate.
+☐  Every trace has exactly one identifiable s0 (or a documented exception).
+☐  Manual spot check: 10 random traces per framework compared against the raw log.
+☐  Unit tests with 2 to 3 tiny hand-made raw examples per framework.
+☐  Parser version and corpus hash stored with the output file.
+5.4 Record while building
+A parser_report.md with the table above, regenerated on every parser change.
+A list of every framework quirk you discovered (these are good thesis limitation material).
+The number of traces dropped or repaired, and why.
+6. Detector implementation details
+6.1 Common interface
+class Detector:
+    mode: str                      # 'FM-2.3' | 'FM-2.4' | 'FM-2.6'
+    def score(self, turn, history, goal) -> Result
+ 
+Result = {mode, flagged: bool, score: float, threshold: float,
+          tier: int, latency_ms: float, evidence: str}
+
+Every detector returns a score (not only a yes/no) so you can plot ROC and precision-recall curves, tune thresholds, and run ablations. Always log latency per call.
+6.2 Tier 1: Task Derailment (embeddings)
+Model: sentence-transformers all-MiniLM-L6-v2. It has a short input limit (about 256 word pieces), so long messages get silently truncated. Split long messages into chunks and combine (mean or max similarity); record which choice you used.
+Signal: cosine similarity sigma(m_t, s0). Flag if sigma is below threshold theta_2.3 for k consecutive turns (tune both theta and k).
+Problem to expect: code-heavy or tool-output messages naturally have low similarity to a natural-language goal even when they are on-task. Consider (a) comparing against the goal plus the previous on-task turn, (b) normalising similarity per speaker role, or (c) a baseline relative to that trace's early turns.
+Ablations worth running: goal only vs goal plus recent window; k = 1, 2, 3; chunk mean vs max.
+6.3 Tier 2: Information Withholding (entity coverage)
+Extract goal-critical entities E_crit from s0 (or from the agent's input): numbers, units, dates, IDs, file names, URLs, explicit constraints ("must", "at least", "only"). Start with regex plus spaCy NER; add a small constraint-keyword list.
+Coverage ratio: |E_out intersect E_crit| / |E_crit|. Flag when coverage falls below theta_2.4 and the dropped entities are on a critical list.
+Normalise before matching: "10" vs "ten", case, punctuation, paths vs file names.
+Compression vs withholding: an agent legitimately summarises. Only count entities that downstream agents need; this is the hardest design decision in Tier 2, so keep a worked-examples file.
+Evaluation caveat: with 24 FM-2.4 traces, report counts (for example 9 of 11 caught) with confidence intervals, not just percentages.
+6.4 Tier 3: Reasoning-Action Mismatch (LLM judge)
+Input to the judge: the stated reasoning r_t and the concluding action or output c_t, extracted from the turn. If a turn has no explicit reasoning, skip it or mark "not applicable" (do not guess).
+Prompt: fixed template, temperature 0, structured JSON output (consistent: yes/no, short justification, quoted contradicting spans). Version the prompt file.
+Backbone: one model, used for both this judge and the generic-critic baseline. [ASK] local quantised model or an API?
+Trigger rule (to implement and log): call Tier 3 if Tier 1 or Tier 2 deviates from baseline, or the turn has explicit chain-of-thought (has_cot). Log how often it fires: that is where the "12 to 18% of turns" figure must come from. Until measured, call it a design target.
+Always-on ablation: run Tier 3 on every turn once, to show how much the gating saves and how much recall (if any) it costs.
+6.5 Gating logic
+Your notes say Tier 3 is invoked when Tier 1 or 2 deviates by more than 1.5 sigma. You must define what sigma is. Suggested definition: compute the mean and standard deviation of each tier's score on clean training traces (per framework if needed), then deviation = (score - mean) / sd. Freeze these statistics from the train split. [ASK] do you agree?
+6.6 Baselines for Experiment 1
+
+6.7 Threshold tuning procedure
+Compute all detector scores on dev traces once and cache them (do not recompute on every grid point).
+Grid search theta_2.3, k, theta_2.4 and the gating cut-off; choose the setting that maximises dev F1 (and note the FPR it gives).
+Save the chosen values in thresholds.yaml with the date, git commit and dev metrics.
+Freeze the file. The test set is not touched until this file is final.
+
+7. Correction Prompt Engine
+7.1 Templates (one per mode)
+FM-2.3: "Your last response appears to have drifted from the original task objective. Re-read the task specification and realign your next response to address: [original goal]."
+FM-2.4: "Important context from your input was not passed on. Explicitly include: [missing entities/constraints] in your response."
+FM-2.6: "Your stated reasoning and your conclusion appear inconsistent. Review your reasoning and ensure your action follows from it: [quoted conflicting spans]."
+Make prompts specific by filling the placeholders from the detector's evidence field (the missing entities, the quoted spans). Generic "re-examine" prompts are what you criticise in MASC, so yours must be targeted.
+7.2 Control logic
+Retry cap: at most 1 or 2 regenerations per turn. After the cap, forward the best available message and log "correction failed".
+Re-check: run the detectors on the regenerated message (and keep the tier-3 call count in the log).
+History handling: the corrupted message must not stay in the history the next agent sees. Replace it with the regenerated one; keep the original only in your own log.
+Cooldown: avoid firing on every consecutive turn; decide a rule and log it. [ASK]
+Prompt wording as an experimental variable: keep one version for the main run; test a variant only as a small ablation.
+7.3 Hooking into the pipeline (Experiment 2)
+MARC must intercept a message after it is generated and before it is delivered. In AutoGen-style frameworks this usually means wrapping the agent's reply-generation function or registering a hook; in CrewAI, a callback or task wrapper.
+Version trap: AutoGen has split into forks (pyautogen / AG2 / newer Microsoft releases) with different APIs. Pin an exact version and record it. [ASK] which framework and version do you plan to use?
+Keep the hook thin: it calls MARC, MARC returns "pass" or "regenerate with prompt p". This keeps the claim "no agent is modified" true.
+7.4 Record for every correction
+run_id, task_id, turn_id, agent, mode flagged, tier that fired, score and threshold, original message, correction prompt, regenerated message, re-check result, retries used, tokens used, time added, and (later, manually) a label: helpful, harmful or neutral.
+8. Experiment 1: detection on recorded traces
+8.1 Protocol
+Freeze the split, parser output, thresholds.yaml and prompts. Tag the git commit.
+Replay each test trace turn by turn. MARC sees only turns up to t (no peeking ahead).
+Store every flag: trace_id, turn_id, mode, score, tier, latency.
+Run the baselines under identical conditions.
+Compute metrics (8.2), then confidence intervals and tests (8.3).
+Evaluate on the gold subset (kappa, offset), then do manual error analysis.
+8.2 Metric definitions (write these into the thesis exactly)
+
+8.3 Statistics
+Bootstrap confidence intervals (resample traces, 1,000+ times) for F1 and precision.
+Paired comparison MARC vs generic critic on the same traces: McNemar's test on per-trace correct/incorrect, or a paired bootstrap on F1 difference.
+FM-2.4: report raw counts and exact (Clopper-Pearson) intervals; state clearly that it is exploratory.
+Report per-framework breakdowns to show where MARC works and where it fails.
+8.4 Error analysis (do this by hand)
+Take every false positive and miss on the gold subset, plus a random 30 from the rest of the test set, and label the cause: parser error, threshold, label noise, code-heavy message, summarisation vs withholding, ambiguous reasoning, and so on. A table of causes with counts is one of the most valuable pieces in a thesis.
+9. Experiment 2: live correction proof of concept
+9.1 Setup decisions to settle first
+
+9.2 Procedure
+Dry run with 3 tasks to debug the hook, logging and timing.
+Run all tasks under condition 1, then 2, then 3 with identical settings. Randomise or interleave order if sessions might drift.
+Log every run (see Section 11). Save raw transcripts.
+After all runs, label each intervention helpful, harmful or neutral by reading the original and regenerated messages and the final outcome. Do this blind to condition where possible.
+Compute metrics and report them as exploratory.
+9.3 Metric definitions
+
+Wording warning: do not call overhead "sub-1%" (CASPIAN's bar) unless you measure it. A 1.5 to 3 second judge call on a share of turns, against a quantised 8B agent on a T4, is unlikely to reach that. Say "low overhead" and let RQ4 report the number.
+9.4 Statistics
+With 20 to 30 tasks you cannot claim significance. Report counts (for example 12/25 vs 15/25), a paired table of recoveries and disruptions, and optionally an exact test (McNemar or Fisher) with the explicit statement that the experiment is underpowered. Describe direction and size, not proof.
+
+10. Repository and engineering practice
+marc/
+  README.md                 how to run everything, in order
+  DECISIONS.md              dated decision log (see Section 11)
+  environment/              requirements.txt (pinned), pip_freeze.txt, kaggle notes
+  data/
+    raw/                    MAST-Data (never edited)
+    interim/                cleaned, labelled corpus
+    processed/              parsed turn records (versioned)
+    splits/                 train/dev/test id lists + seed (frozen)
+    gold/                   gold annotations + onset file + protocol
+  src/marc/
+    parser/                 universal_trace_parser + per-framework parsers
+    detectors/              tier1_embed.py tier2_entities.py tier3_judge.py
+    gating.py  baselines.py  correction.py  hooks/
+    eval/                   metrics.py stats.py replay.py
+  configs/                  thresholds.yaml  prompts/  exp1.yaml  exp2.yaml
+  experiments/
+    exp1/runs/<run_id>/     flags.csv  config_snapshot.yaml  metrics.json
+    exp2/runs/<run_id>/     transcript.json  interventions.csv  result.json
+  notebooks/                exploration only; results come from scripts
+  tests/                    parser and metric unit tests
+  docs/                     parser_report.md  error_analysis.md  thesis_notes.md
+
+Working rules
+Git from day one, with a commit message that says what changed and why. Tag freeze points: split-frozen, parser-frozen, thresholds-frozen, exp1-final, exp2-final.
+One command per result: every table or figure in the thesis should be regenerated by a script, not by hand.
+Config in files, not in code: thresholds, prompts, seeds, model names live in YAML. Each run copies a snapshot of its config into its own folder.
+Back up off Kaggle: Kaggle sessions end and files vanish. Push to GitHub and save outputs as a Kaggle dataset or to Drive after every session.
+Cache expensive outputs (embeddings, LLM judge calls) keyed by trace and turn so a crashed session does not cost you hours.
+Tests: metrics code and parsers get unit tests. A wrong metric function ruins the whole thesis quietly.
+11. What to record and keep track of
+This is the section to keep open while you work. Think of it as seven logs.
+11.1 Decision log (DECISIONS.md)
+One entry per decision: date, decision, alternatives considered, reason, who/what influenced it. Examples: the label hierarchy, the onset definition, the clean-trace definition, the split seed, the backbone model, the retry cap.
+2026-10-12 | Onset defined as earliest visible symptom | alt: consequence turn | reason: ... | supervisor ok: Y/N
+
+11.2 Data and parser log
+
+11.3 Annotation log (gold standard)
+Columns: trace_id, framework, mode_labels_mast, my_labels, agree_with_mast (Y/N), onset_turn per mode, confidence, evidence_quote, notes, date annotated, time spent, blind_to_marc (Y/N). Also record the second-annotator subset and re-annotation results if you do them.
+11.4 Experiment run log (one row per run)
+run_id, date_time, experiment, git_commit, config_file_hash,
+split, thresholds_version, prompt_version, backbone_model, quantisation,
+framework_version, seed, temperature, gpu, session_id,
+n_traces_or_tasks, runtime_minutes, notes, status
+
+11.5 Flag log (Experiment 1)
+trace_id, turn_id, mode, score, threshold, tier, deviation_from_baseline, tier3_called (Y/N), judge_output, latency_ms. From this file you can recompute every Experiment 1 metric.
+11.6 Intervention log (Experiment 2)
+See 7.4, plus per-task outcome: condition, task_id, repeat, success (Y/N), failure reason, turns used, total time, total tokens, MARC interventions count, your manual label for each intervention.
+11.7 Environment and compute log
+Exact versions: Python, torch, transformers, sentence-transformers, bitsandbytes, spaCy model, framework (store pip freeze).
+Model checkpoint names and quantisation settings; GPU type; Kaggle/Colab session length and hours used per week (to plan quota).
+11.8 Reading and writing log
+Papers: citation, one-line summary, what it means for MARC, numbers you quote with page/section (so you can re-verify them).
+Limitations as you meet them (each time something is awkward, write it down: these become the Limitations section).
+Supervisor meeting notes: date, decisions, action items.
+
+12. Pitfalls to watch for
+
+13. Weekly plan and tracker
+Assumes 16 weeks. [ASK] your earlier document said 12 months; if so, stretch each phase and keep the order. Tick each row when its "done when" is true.
+
+Write as you go: draft Methods during weeks 4 to 6, Experiment 1 results during week 9, so weeks 15 and 16 are for polish. If time runs short, cut ablations first, then reduce Experiment 2 to 20 tasks.
+14. Open questions for you
+I do not know the answers to these from your documents. Answer as many as you can; the first six matter most because they unblock the data and onset decisions.
+
+15. Thesis mapping and final checklist
+
+Final checklist
+☐  DECISIONS.md complete and consistent with the thesis
+☐  Frozen splits, parser output and thresholds with git tags
+☐  Gold annotations (with onset) and kappa computed
+☐  Experiment 1 results regenerated from one script
+☐  Experiment 2 logs and intervention labels saved
+☐  All figures and tables reproducible
+☐  Every cited number verified against its source
+☐  Consistency pass: 4 RQs, 7 objectives, 1,125 traces, gold-set size, tier latencies, BSc/MSc, submission date
+☐  Code and data backed up outside Kaggle

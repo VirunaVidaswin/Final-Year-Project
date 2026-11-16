@@ -1,0 +1,33 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Experiment results and cached artifacts
+results/experiment1/*
+results/experiment2/*
+!results/experiment1/.gitkeep
+!results/experiment2/.gitkeep
+
+# Model weights and checkpoints
+*.pt
+*.bin
+*.safetensors
+models/
+
+# Environment / Secrets
+.env
+.env.local
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
