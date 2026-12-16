@@ -27,7 +27,12 @@ models/
 .env
 .env.local
 
+# Logs
+*.log
+
+# Streamlit runtime cache
+.streamlit/
+
 # OS generated files
 .DS_Store
 Thumbs.db
-

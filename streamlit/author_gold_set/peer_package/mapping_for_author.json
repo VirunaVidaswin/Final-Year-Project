@@ -1,0 +1,98 @@
+{
+  "T01": {
+    "original_trace_id": 149,
+    "mas_name": "Magentic",
+    "stratify_group": "FM-2.6",
+    "sampled_for": "FM-2.6_Reasoning_Action_Mismatch"
+  },
+  "T02": {
+    "original_trace_id": 15,
+    "mas_name": "MetaGPT",
+    "stratify_group": "FM-2.6",
+    "sampled_for": "FM-2.6_Reasoning_Action_Mismatch"
+  },
+  "T03": {
+    "original_trace_id": 70,
+    "mas_name": "AG2",
+    "stratify_group": "FM-2.6",
+    "sampled_for": "FM-2.6_Reasoning_Action_Mismatch"
+  },
+  "T04": {
+    "original_trace_id": 37,
+    "mas_name": "ChatDev",
+    "stratify_group": "FM-2.3",
+    "sampled_for": "FM-2.6_Reasoning_Action_Mismatch"
+  },
+  "T05": {
+    "original_trace_id": 115,
+    "mas_name": "Magentic",
+    "stratify_group": "FM-2.4",
+    "sampled_for": "FM-2.4_Information_Withholding"
+  },
+  "T06": {
+    "original_trace_id": 3,
+    "mas_name": "OpenManus",
+    "stratify_group": "FM-2.6",
+    "sampled_for": "FM-2.6_Reasoning_Action_Mismatch"
+  },
+  "T07": {
+    "original_trace_id": 65,
+    "mas_name": "ChatDev",
+    "stratify_group": "FM-2.3",
+    "sampled_for": "FM-2.3_Task_Derailment"
+  },
+  "T08": {
+    "original_trace_id": 154,
+    "mas_name": "Magentic",
+    "stratify_group": "FM-2.4",
+    "sampled_for": "FM-2.4_Information_Withholding"
+  },
+  "T09": {
+    "original_trace_id": 135,
+    "mas_name": "Magentic",
+    "stratify_group": "FM-2.4",
+    "sampled_for": "FM-2.4_Information_Withholding"
+  },
+  "T10": {
+    "original_trace_id": 10,
+    "mas_name": "Magentic",
+    "stratify_group": "FM-2.3",
+    "sampled_for": "FM-2.3_Task_Derailment"
+  },
+  "T11": {
+    "original_trace_id": 62,
+    "mas_name": "MetaGPT",
+    "stratify_group": "FM-2.3",
+    "sampled_for": "FM-2.3_Task_Derailment"
+  },
+  "T12": {
+    "original_trace_id": 2,
+    "mas_name": "Magentic",
+    "stratify_group": "FM-2.4",
+    "sampled_for": "FM-2.4_Information_Withholding"
+  },
+  "T13": {
+    "original_trace_id": 25,
+    "mas_name": "Magentic",
+    "stratify_group": "FM-2.4",
+    "sampled_for": "FM-2.4_Information_Withholding"
+  },
+  "T14": {
+    "original_trace_id": 45,
+    "mas_name": "Magentic",
+    "stratify_group": "FM-2.3",
+    "sampled_for": "FM-2.3_Task_Derailment"
+  },
+  "T15": {
+    "original_trace_id": 4,
+    "mas_name": "HyperAgent",
+    "stratify_group": "FM-2.4",
+    "sampled_for": "FM-2.4_Information_Withholding"
+  },
+  "T16": {
+    "original_trace_id": 81,
+    "mas_name": "MetaGPT",
+    "stratify_group": "FM-2.3",
+    "sampled_for": "FM-2.3_Task_Derailment"
+  }
+}

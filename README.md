@@ -24,17 +24,57 @@ Multi-Agent LLM Systems (MAS) suffer from high failure rates (41%–86.7%), driv
 
 ## 1. Directory Structure and Generated Artifacts
 
-Running the preprocessing pipeline generates three primary artifacts:
-
 ```text
-├── data/
+Final-Year-Project/
+├── author_annotate.py          # Streamlit Web App: Author annotation (64 traces)
+├── peer_annotate.py            # Streamlit Web App: Peer double-blind annotation
+├── export_peer_package.py      # Script to sample & export blinded peer package
+├── config.yaml                 # Master configuration file
+├── requirements.txt            # Python dependencies
+├── README.md                   # Project overview & documentation
+│
+├── data/                       # Dataset storage
 │   ├── marc_thesis_dataset.jsonl        # Master filtered dataset (1,125 traces, 80/10/10 split)
 │   ├── marc_gold_standard.jsonl         # Machine-readable gold standard subsample (64 traces)
-│   └── marc_gold_standard_review.csv    # Human annotation sheet for author audit (64 rows)
-├── scripts/
-│   ├── preprocess_mast_data.py          # Ingestion, filtering, and split script
-│   └── universal_trace_parser.py        # Framework-agnostic turn extraction engine
-└── README.md                            # Documentation
+│   ├── marc_gold_standard_review.csv    # Human annotation sheet for author audit (64 rows)
+│   └── MAD_human_labelled_dataset.json  # 19-trace multi-annotator validation set
+│
+├── peer_package/               # Standalone, blinded peer annotator bundle
+│   ├── peer_annotate.py        # Streamlit app with export/upload features
+│   ├── peer_traces.jsonl       # 16 blinded traces (T01–T16)
+│   ├── peer_answers_template.csv
+│   ├── README.txt
+│   └── mapping_for_author.json # 🔒 PRIVATE author-only mapping key
+│
+├── author_gold_set/            # Standalone cloud-deployable author annotation bundle
+│   ├── author_annotate_cloud.py # Self-contained Streamlit app (inline parser + CSV export)
+│   ├── marc_gold_standard.jsonl # 64 gold-standard traces
+│   ├── marc_gold_standard_review.csv
+│   ├── requirements.txt
+│   └── README.md
+│
+├── src/                        # Core MARC Engine modules
+│   ├── parser/                 # Universal Trace Parser (trace_parser.py)
+│   ├── detectors/              # 3-Tier Detection Engine (T1 embedding, T2 entity, T3 judge)
+│   ├── correction/             # Realignment & in-place regeneration engine
+│   ├── baselines/              # Baseline systems (Blind resampling, Self-verification, LLM judge)
+│   └── marc_monitor.py         # Cascading runtime monitor
+│
+├── scripts/                    # Test runners & validation tools
+│   ├── test_parser.py          # Universal parser benchmark (100% on 1,125 traces)
+│   ├── test_tier1.py           # Tier 1 Semantic embedding test
+│   ├── test_tier2.py           # Tier 2 Entity extraction test
+│   ├── test_tier3.py           # Tier 3 LLM judge test
+│   ├── test_correction.py      # Realignment & correction test
+│   ├── test_monitor.py         # Cascading monitor test
+│   └── verify_apps.py          # Automated verification for annotation apps
+│
+├── experiments/                # Experiments 1 & 2 execution scripts
+├── tests/                      # Automated unit tests
+├── notebooks/                  # Preprocessing Jupyter notebooks
+├── summary/                    # Comprehensive phase-by-phase thesis documentation
+├── LitReview/                  # LaTeX proposal, SLR, and literature review chapters
+└── Doc/                        # Project guide docx and proposal PDFs
 ```
 
 ---
