@@ -36,3 +36,5 @@ models/
 # OS generated files
 .DS_Store
 Thumbs.db
+# Large datasets
+data/marc_thesis_dataset.jsonl
